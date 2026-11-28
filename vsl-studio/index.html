@@ -77,7 +77,7 @@ textarea:focus,input:focus,select:focus,button:focus-visible{outline:2px solid v
 .th .tag{position:absolute;left:3px;bottom:3px;font:800 10px var(--body);background:rgba(0,0,0,.7);color:#fff;border-radius:6px;padding:1px 5px}
 .add{flex:none;width:58px;aspect-ratio:9/16;border-radius:9px;border:1px dashed var(--line);background:transparent;color:var(--mute);font:800 11px var(--display);cursor:pointer;display:grid;place-items:center;padding:4px;text-align:center}
 .prompt{font-size:12.5px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;word-break:break-word}
-.wave{width:100%;height:84px;border-radius:12px;background:var(--bg);border:1px solid var(--line);display:block}
+.wave{touch-action:none;cursor:pointer;width:100%;height:96px;border-radius:12px;background:var(--bg);border:1px solid var(--line);display:block}
 .progress{height:10px;background:var(--bg);border-radius:999px;overflow:hidden;border:1px solid var(--line)}
 .progress i{display:block;height:100%;width:0;background:var(--go);transition:width .2s linear}
 #outVideo{width:100%;max-height:60vh;border-radius:14px;background:#000}
@@ -344,7 +344,15 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     <input type="file" id="narrFile" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.opus,.caf" hidden>
     <input type="file" id="narrVid" accept="video/*" hidden>
     <div class="row"><span class="pill" id="narrInfo">Sem narração: a legenda usa um ritmo estimado</span><button class="btn small danger" id="narrClear" hidden>Remover</button></div>
-    <canvas class="wave" id="wave" width="1000" height="168" aria-label="Forma de onda e marcação das palavras"></canvas>
+    <canvas class="wave" id="wave" width="1000" height="192" aria-label="Forma de onda: arraste as linhas para ajustar o início de cada cena"></canvas>
+    <p class="hint">As linhas brancas numeradas são o início de cada cena. <b>Arraste uma linha</b> para onde a frase começa de verdade, ou toque nela e ajuste de 0,1 em 0,1 s. Tocar fora das linhas leva a prévia para aquele ponto.</p>
+    <div class="row" id="nudgeRow" hidden>
+      <span class="pill" id="nudgeLbl"></span>
+      <button class="btn small" id="nudgeMinus">−0,1 s</button>
+      <button class="btn small" id="nudgePlus">+0,1 s</button>
+      <button class="btn small" id="nudgePlay">▶ Ouvir</button>
+    </div>
+    <button class="btn small" id="shiftReset" hidden>Zerar ajustes manuais</button>
     <div class="row" id="syncRow" hidden>
       <button class="btn grow" id="syncBtn">Sincronizar tocando (mais preciso)</button>
       <button class="btn small" id="syncReset" hidden>Voltar ao automático</button>
@@ -684,6 +692,7 @@ let MEDIA = [];            // MEDIA[sceneIndex] = [{id,type,url,el,name}, ...]
 let NARR = null;           // {orig, env0, buffer, env, name, id}
 let MUSIC = null;          // {buffer, name, id}
 let OV = null;             // {el, url, id}
+let WSEL = -1, WDRAG = null;
 let TM = {words:[], scenes:[], shots:[], chunks:[], total:4, lastEnd:0};
 let AC = null;
 const ac = () => { if (!AC) AC = new (window.AudioContext||window.webkitAudioContext)(); return AC; };
@@ -908,7 +917,11 @@ function build(){
   L.forEach((ln,si) => ln.split(/\s+/).filter(Boolean).forEach(w => words.push({t:w, s:si, start:0, end:0})));
   const weight = w => w.t.replace(/[^\p{L}\p{N}]/gu,'').length + 1.5;
   let aligned = false;
-  if (NARR && words.length){
+  const wt = ST.wordTimes;
+  if (NARR && words.length && wt && wt.sig === narrSig(L.length) && Array.isArray(wt.t) && wt.t.length === words.length){
+    words.forEach((w, i) => { w.start = Math.max(0, wt.t[i][0] - 0.08); w.end = Math.max(w.start + 0.05, wt.t[i][1]); }); aligned = true;
+  }
+  if (!aligned && NARR && words.length){
     const {v, hop} = NARR.env; const vi = []; for (let i=0;i<v.length;i++) if (v[i]) vi.push(i);
     if (vi.length > 5){
       const nS = L.length, ws = words.map(weight), nF = v.length, V = vi.length;
@@ -965,6 +978,8 @@ function build(){
     });
   }
   words.forEach(w => { w.start = Math.max(0, w.start+ST.offset); w.end = Math.max(w.start+0.05, w.end+ST.offset); });
+  const shd = ST.shift && ST.shift.sig === narrSig(L.length) ? ST.shift.d : null;
+  if (shd) words.forEach(w => { const d = +shd[w.s] || 0; if (d){ w.start = Math.max(0, w.start + d); w.end = Math.max(w.start + 0.05, w.end + d); } });
   const lastEnd = words.length ? words[words.length-1].end : 0;
   const narrDur = NARR ? NARR.buffer.duration : 0;
   const total = Math.max(lastEnd, narrDur, 1) + ST.style.tail + 0.01;
@@ -1366,7 +1381,7 @@ $$('nav.steps button').forEach(b => b.onclick = () => {
   if (b.dataset.tab==='cenas') renderScenes();
   if (b.dataset.tab==='roteiro') renderHooks();
   if (b.dataset.tab==='estilo') msUI();
-  if (b.dataset.tab==='audio') drawWave();
+  if (b.dataset.tab==='audio'){ drawWave(); nudgeUI(); }
   if (b.dataset.tab==='estilo'){ renderGalleries(); if (TM.scenes.length > 1) seek(TM.scenes[TM.scenes.length-1].start + 0.8); }
   if (b.dataset.tab==='exportar') renderChecks();
 });
@@ -1769,6 +1784,7 @@ function narrUI(){
   const manual = has && ST.anchors && ST.anchors.sig === narrSig(lines().length);
   $('#syncRow').hidden = !has; $('#syncReset').hidden = !manual;
   if (manual) $('#narrInfo').textContent += ' · sincronizado à mão';
+  if (has && ST.wordTimes && ST.wordTimes.sig === narrSig(lines().length)) $('#narrInfo').textContent += ' · tempos exatos da ElevenLabs';
   $('#speed').value = ST.audio.speed; $('#spOut').textContent = num(ST.audio.speed,2).replace(',00','')+'×' + (ST.audio.speed < 1 ? ' (mais lenta)' : ST.audio.speed > 1 ? ' (mais rápida)' : ' (normal)');
   $('#extraPause').value = ST.audio.extraPause; $('#xpOut').textContent = ST.audio.extraPause ? '+'+num(ST.audio.extraPause,2)+' s' : 'nenhuma';
   $('#shortPauses').checked = ST.audio.shortPauses; $('#pauseBox').hidden = !ST.audio.shortPauses;
@@ -1836,9 +1852,35 @@ function drawWave(){
   } else { g.fillStyle = '#2a3245'; g.fillRect(0, h*0.45-1, w, 2); }
   g.font = '600 20px Manrope, sans-serif'; g.textBaseline='top';
   TM.words.forEach(wd => { g.fillStyle = 'rgba(255,212,0,.85)'; g.fillRect(wd.start/T*w, h-34, 2, 10); });
-  TM.scenes.forEach((s,i) => { const x = s.start/T*w; g.fillStyle = '#EDF0F6'; g.fillRect(x, 0, 2, h); g.fillText(String(i+1), x+5, 4); });
+  TM.scenes.forEach((s,i) => {
+    const drag = WDRAG && WDRAG.i === i, sel = i === WSEL; const x = (drag ? WDRAG.t : s.start)/T*w;
+    g.fillStyle = drag || sel ? '#2F8CFF' : '#EDF0F6'; g.fillRect(x - (sel||drag ? 2 : 1), 0, sel||drag ? 4 : 2, h);
+    if (i > 0){ g.beginPath(); g.arc(x, 14, sel||drag ? 13 : 10, 0, 7); g.fill(); g.fillStyle = sel||drag ? '#fff' : '#0A0C11'; g.textAlign = 'center'; g.font = '800 15px Manrope, sans-serif'; g.textBaseline = 'middle'; g.fillText(String(i+1), x, 14); g.textAlign = 'left'; g.textBaseline = 'top'; g.font = '600 20px Manrope, sans-serif'; }
+    else g.fillText('1', x+5, 4);
+  });
+  if (P && P.t > 0){ g.fillStyle = 'rgba(255,212,0,.9)'; g.fillRect(P.t/T*w, 0, 2, h); }
 }
-$('#wave').onclick = e => { const r = e.target.getBoundingClientRect(); seek((e.clientX - r.left)/r.width*TM.total); };
+/* drag scene starts on the waveform */
+const wv = $('#wave');
+const wTime = e => { const r = wv.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left)/r.width)) * TM.total; };
+const wNear = e => { const r = wv.getBoundingClientRect(), x = e.clientX - r.left; let best = -1, bd = 22; TM.scenes.forEach((s, i) => { if (!i) return; const d = Math.abs(s.start/TM.total*r.width - x); if (d < bd){ bd = d; best = i; } }); return best; };
+function shiftArr(){ const n = lines().length, sig = narrSig(n); if (!ST.shift || ST.shift.sig !== sig) ST.shift = {sig, d: []}; while (ST.shift.d.length < n) ST.shift.d.push(0); return ST.shift.d; }
+function nudgeUI(){
+  const ok = WSEL > 0 && TM.scenes[WSEL]; $('#nudgeRow').hidden = !ok;
+  if (ok) $('#nudgeLbl').textContent = `Cena ${WSEL+1} começa em ${num(TM.scenes[WSEL].start, 2)} s`;
+  const d = ST.shift && ST.shift.sig === narrSig(lines().length) ? ST.shift.d : []; $('#shiftReset').hidden = !d.some(x => Math.abs(+x || 0) > 0.001);
+}
+function shiftScene(i, delta, noSnap){
+  if (Math.abs(delta) < 0.01){ drawWave(); return; }
+  if (!noSnap) snapshot('ajustar cena'); const d = shiftArr(); d[i] = (+d[i] || 0) + delta; save(); WSEL = i; redraw(); nudgeUI(); seek(Math.max(0, TM.scenes[i].start - 0.5));
+}
+wv.onpointerdown = e => { const i = wNear(e); if (i > 0){ WSEL = i; WDRAG = {i, t: TM.scenes[i].start}; try { wv.setPointerCapture(e.pointerId); } catch(err){} nudgeUI(); drawWave(); e.preventDefault(); } else { WSEL = -1; nudgeUI(); seek(wTime(e)); drawWave(); } };
+wv.onpointermove = e => { if (!WDRAG) return; const S = TM.scenes, i = WDRAG.i; const lo = S[i-1].start + 0.3, hi = (S[i+1] ? S[i+1].start : TM.total) - 0.3; WDRAG.t = Math.max(lo, Math.min(hi, wTime(e))); drawWave(); };
+wv.onpointerup = wv.onpointercancel = () => { if (!WDRAG) return; const {i, t} = WDRAG; WDRAG = null; shiftScene(i, t - TM.scenes[i].start); };
+$('#nudgeMinus').onclick = () => { if (WSEL > 0) shiftScene(WSEL, -0.1); };
+$('#nudgePlus').onclick = () => { if (WSEL > 0) shiftScene(WSEL, 0.1); };
+$('#nudgePlay').onclick = () => { if (WSEL < 1 || REC) return; stop(); P.t = Math.max(0, TM.scenes[WSEL].start - 1.2); play(); setTimeout(() => { if (P.playing && !REC) stop(); }, 3200); };
+$('#shiftReset').onclick = () => { snapshot('zerar ajustes'); ST.shift = null; save(); WSEL = -1; redraw(); nudgeUI(); toast('Ajustes manuais zerados'); };
 const bindSlider = (id, key, outId, f, obj) => { const T = () => obj || ST; const el = $(id); el.value = T()[key]; const o = $(outId); const upd = () => { o.textContent = f(+el.value); }; upd(); el.oninput = () => { T()[key] = +el.value; upd(); save(); redraw(); }; };
 bindSlider('#offset','offset','#offOut', v => (v>0?'+':'')+num(v)+' s');
 bindSlider('#rate','rate','#rateOut', v => num(v,1));
