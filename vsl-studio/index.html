@@ -147,6 +147,12 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 .scr p.safe{color:var(--mute);font:600 12.5px var(--body);text-transform:none}
 .scrnav{display:flex;gap:8px;align-items:center}
 .scrnav .count{flex:1;text-align:center;color:var(--mute);font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.hooks{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto}
+.hooks button{text-align:left;font:600 14px/1.35 var(--body);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;display:flex;gap:10px;align-items:center}
+.hooks button .tick{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:800 12px var(--body)}
+.hooks button[aria-pressed=true]{border-color:var(--accent)}
+.hooks button[aria-pressed=true] .tick{background:var(--accent);border-color:var(--accent);color:#fff}
+.mystyle{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
 .toast{position:fixed;z-index:40;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--fg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
 </style>
@@ -160,6 +166,7 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
   <div class="card auto">
     <h2>+ Novo projeto</h2>
     <label class="f">Nome do vídeo<input type="text" id="newName" placeholder="Ex.: Sinais escondidos, versão 2" maxlength="60"></label>
+    <p class="hint" id="newStyleHint" hidden>⭐ O projeto novo já vem com o seu estilo padrão.</p>
     <button class="btn primary wide" id="createBtn">Criar e começar a editar</button>
   </div>
   <button class="btn wide" id="homeLib">🖼 Minha galeria de fotos</button>
@@ -235,6 +242,21 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     </div>
     <button class="btn" id="scrAI" hidden>✨ Criar mais 5 com IA neste assunto</button>
     <p class="hint" id="scrNote"></p>
+  </section>
+
+  <!-- 1 ROTEIRO: versões de gancho -->
+  <section class="card" data-panel="roteiro" id="hookCard">
+    <h2>🧪 Versões de gancho (teste A/B)</h2>
+    <p class="hint">Escolha até 4 ganchos. O app cria uma cópia deste projeto para cada um, com tudo igual e só a primeira frase diferente. Exporte todas e veja no anúncio qual vende mais.</p>
+    <p class="hint">Gancho atual: <b id="hookNow"></b></p>
+    <div class="cats" id="hookCats"></div>
+    <div class="hooks" id="hookPick"></div>
+    <div class="row">
+      <button class="btn" id="hookAI" hidden>✨ 5 ganchos com IA</button>
+      <span class="pill" id="hookSel">0 escolhidos</span>
+    </div>
+    <p class="hint" id="hookWarn" hidden></p>
+    <button class="btn primary wide" id="hookGo" disabled>Criar versões</button>
   </section>
 
   <!-- 1 ROTEIRO -->
@@ -382,6 +404,15 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 
   <!-- 4 ESTILO -->
   <section class="card" data-panel="estilo" hidden>
+    <div class="card inner mystyle">
+      <h2>⭐ Meu estilo padrão</h2>
+      <p class="hint" id="myStyleInfo">Deixe esta VSL do jeito que você gosta e salve. Projetos novos já nascem com o mesmo visual: legenda, cores, chamada do WhatsApp, setas, efeitos, movimentos, música, ritmo da voz e sua foto por cima.</p>
+      <div class="row">
+        <button class="btn primary grow" id="myStyleSave">Salvar este visual como padrão</button>
+        <button class="btn grow" id="myStyleApply" disabled>Aplicar o padrão aqui</button>
+      </div>
+      <label class="check"><input type="checkbox" id="myStyleAuto"> Usar o padrão em todo projeto novo</label>
+    </div>
     <h3>Formato do vídeo</h3>
     <div class="seg" id="ratioSeg" style="--n:2">
       <button data-v="916">Reels e Stories 9:16</button><button data-v="45">Feed e anúncio 4:5</button>
@@ -1333,6 +1364,8 @@ $$('nav.steps button').forEach(b => b.onclick = () => {
   $$('nav.steps button').forEach(x => x.setAttribute('aria-selected', x===b));
   $$('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== b.dataset.tab);
   if (b.dataset.tab==='cenas') renderScenes();
+  if (b.dataset.tab==='roteiro') renderHooks();
+  if (b.dataset.tab==='estilo') msUI();
   if (b.dataset.tab==='audio') drawWave();
   if (b.dataset.tab==='estilo'){ renderGalleries(); if (TM.scenes.length > 1) seek(TM.scenes[TM.scenes.length-1].start + 0.8); }
   if (b.dataset.tab==='exportar') renderChecks();
@@ -1479,6 +1512,90 @@ $('#scrAI').onclick = async () => {
   btn.disabled = false;
 };
 renderScr();
+
+/* ---------- hook versions (A/B) ---------- */
+let HOOKCAT = null, HOOKSEL = [], HOOKAI = [];
+function guessTopic(){
+  const txt = norm(ST.script); let best = 'Amor', bs = -1;
+  Object.keys(BANK).forEach(k => { const B = BANK[k]; let sc = 0; [...B.h, ...B.d, ...B.c].forEach(l => norm(l).split(/[^a-z0-9]+/).forEach(w => { if (w.length > 4 && txt.includes(w)) sc++; })); if (sc > bs){ bs = sc; best = k; } });
+  return best;
+}
+function renderHooks(){
+  if (!HOOKCAT) HOOKCAT = guessTopic();
+  const L = lines(); $('#hookNow').textContent = L[0] || '(roteiro vazio)';
+  const cats = $('#hookCats'); cats.innerHTML = '';
+  Object.keys(BANK).forEach(c => { const b = document.createElement('button'); b.textContent = c; b.setAttribute('aria-pressed', c === HOOKCAT); b.onclick = () => { HOOKCAT = c; renderHooks(); }; cats.appendChild(b); });
+  const list = [...HOOKAI, ...BANK[HOOKCAT].h].filter((h, i, a) => a.indexOf(h) === i && norm(h) !== norm(L[0] || ''));
+  const box = $('#hookPick'); box.innerHTML = '';
+  list.forEach(h => {
+    const k = HOOKSEL.indexOf(h); const b = document.createElement('button'); b.setAttribute('aria-pressed', k >= 0);
+    b.innerHTML = '<span class="tick"></span><span></span>'; b.querySelector('.tick').textContent = k >= 0 ? 'BCDE'[k] : ''; b.lastChild.textContent = h;
+    b.onclick = () => { const j = HOOKSEL.indexOf(h); if (j >= 0) HOOKSEL.splice(j, 1); else if (HOOKSEL.length < 4) HOOKSEL.push(h); else toast('No máximo 4 versões por vez'); renderHooks(); };
+    box.appendChild(b);
+  });
+  $('#hookSel').textContent = HOOKSEL.length + (HOOKSEL.length === 1 ? ' escolhido' : ' escolhidos');
+  $('#hookGo').disabled = !HOOKSEL.length; $('#hookGo').textContent = HOOKSEL.length ? `Criar ${HOOKSEL.length} ${HOOKSEL.length === 1 ? 'versão' : 'versões'}` : 'Criar versões';
+  $('#hookWarn').hidden = !NARR; $('#hookWarn').textContent = 'Atenção: este projeto tem narração, e ela fala o gancho atual. Nas versões, grave só o gancho novo de novo (ou a narração inteira) e envie na aba Áudio, para a legenda bater com a voz.';
+  $('#hookAI').hidden = !SAMPLE;
+}
+$('#hookAI').onclick = async () => {
+  if (!SAMPLE) return; const b = $('#hookAI'); b.disabled = true; b.textContent = 'Criando…';
+  try { const r = await SAMPLE.json(`Crie 5 ganchos diferentes (primeira frase de um VSL curto em vídeo vertical, português do Brasil) para este roteiro:\n${ST.script}\nCada gancho tem de 5 a 12 palavras, fala com "você" e faz a pessoa parar de rolar. Varie: pergunta, afirmação forte, segredo, identificação, número. Sem emojis, sem prometer resultado garantido. Responda só JSON: {"ganchos":["..."]}`, {modelTier: 'quick'}); HOOKAI = (r && r.ganchos || []).map(String).concat(HOOKAI).slice(0, 15); renderHooks(); }
+  catch(e){ toast(aiErr(e)); }
+  b.disabled = false; b.textContent = '✨ 5 ganchos com IA';
+};
+$('#hookGo').onclick = () => {
+  if (!CUR || !HOOKSEL.length) return; save(); captureThumb();
+  const base = readMetas().find(x => x.id === CUR) || {name: 'Projeto'}; const raw = lsGet(pkey(CUR)); if (!raw) return;
+  const baseName = base.name.replace(/ · Gancho [A-E]$/, '');
+  let made = 0;
+  HOOKSEL.forEach((h, k) => {
+    const st = JSON.parse(raw); const L = (st.script || '').split('\n'); const i = L.findIndex(x => x.trim()); L[i < 0 ? 0 : i] = h; st.script = L.join('\n'); st.anchors = null;
+    if (Array.isArray(st.prompts)) st.prompts[0] = '';
+    const id = 'p' + uid(); if (!lsSet(pkey(id), JSON.stringify(st))) return;
+    metaWrite(list => list.push({id, name: `${baseName} · Gancho ${'BCDE'[k]}`, updated: Date.now() - k - 1, thumb: base.thumb, dur: base.dur, scenes: base.scenes})); cloudQueue(id, 0); made++;
+  });
+  if (!/ · Gancho [A-E]$/.test(base.name)){ metaPatch(CUR, {name: baseName + ' · Gancho A'}); $('#projTitle').value = baseName + ' · Gancho A'; cloudQueue(CUR, 0); }
+  HOOKSEL = []; renderHooks();
+  toast(made + (made === 1 ? ' versão criada' : ' versões criadas') + '. Elas estão na tela inicial');
+};
+
+/* ---------- my default style ---------- */
+const MSKEY = 'estudio-vsl-mystyle';
+const msRead = () => { try { return JSON.parse(lsGet(MSKEY) || 'null'); } catch(e){ return null; } };
+function msCapture(){
+  return {updated: Date.now(), auto: true, style: JSON.parse(JSON.stringify(ST.style)), musicVol: ST.musicVol, sfxVol: ST.sfxVol, narrVol: ST.narrVol, musicFade: ST.musicFade,
+    imgStyle: ST.imgStyle || 'real', imgChars: ST.imgChars || '', audio: {speed: ST.audio.speed, extraPause: ST.audio.extraPause, shortPauses: ST.audio.shortPauses, maxPause: ST.audio.maxPause},
+    ov: ST.files.ov || null, music: ST.files.music || null, genMusic: !!ST.genMusic};
+}
+function msApplyTo(st, m){
+  st.style = {...DEFAULT_STYLE, ...(m.style || {})};
+  ['musicVol','sfxVol','narrVol','musicFade','imgStyle','imgChars','genMusic'].forEach(k => { if (m[k] !== undefined) st[k] = m[k]; });
+  st.audio = {...(st.audio || DEFAULT_AUDIO), ...(m.audio || {})};
+  st.files = {...st.files, ov: m.ov || null, music: m.music || null};
+  return st;
+}
+function msUI(){
+  const m = msRead();
+  $('#myStyleApply').disabled = !m; $('#myStyleAuto').checked = !!(m && m.auto); $('#myStyleAuto').disabled = !m;
+  $('#newStyleHint').hidden = !(m && m.auto);
+  if (m){ const t = new Date(m.updated); $('#myStyleInfo').textContent = `Padrão salvo em ${String(t.getDate()).padStart(2,'0')}/${String(t.getMonth()+1).padStart(2,'0')}. Projetos novos ${m.auto ? 'já nascem' : 'não nascem'} com ele. Para mudar, ajuste o visual e salve de novo.`; }
+}
+function msWrite(m){ lsSet(MSKEY, JSON.stringify(m)); if (CLOUD && CLOUD.style) CLOUD.style.set(m).catch(() => {}); msUI(); }
+$('#myStyleSave').onclick = () => { const old = msRead(); const m = msCapture(); if (old) m.auto = old.auto; msWrite(m); toast('Estilo padrão salvo'); };
+$('#myStyleAuto').onchange = e => { const m = msRead(); if (!m) return; m.auto = e.target.checked; m.updated = Date.now(); msWrite(m); };
+$('#myStyleApply').onclick = async () => {
+  const m = msRead(); if (!m) return; snapshot('aplicar meu estilo'); stop();
+  msApplyTo(ST, m); save(); bindStyle(); bindTop(); narrUI(); renderGalleries(); $('#imgStyle').value = ST.imgStyle || 'real'; $('#aiChars').value = imgChars();
+  MUSIC = null; OV = null;
+  try {
+    if (ST.files.music){ const r = await getFile(ST.files.music); if (r) await setMusic(r.blob, r.name, ST.files.music); }
+    else if (ST.genMusic) await useGenMusic();
+    if (ST.files.ov){ const r = await getFile(ST.files.ov); if (r) await setOverlay(r.blob, ST.files.ov); }
+  } catch(e){}
+  musicUI(); ovUI(); if (NARR) processNarr(); redraw(); toast('Seu estilo foi aplicado');
+};
+msUI();
 
 /* ---------- AI (Claude, when available) ---------- */
 let SAMPLE = null, DL = null;
@@ -2112,7 +2229,7 @@ async function openProject(id){
   build(); draw(0); updTime(); window.scrollTo(0, 0);
   try { await restore(); } catch(e){}
   if (tok !== OPEN_TOK) return;
-  P.t = Math.min(1.2, TM.total); redraw(); renderScenes(); renderSfxList(); renderChecks();
+  P.t = Math.min(1.2, TM.total); redraw(); renderScenes(); renderSfxList(); renderChecks(); HOOKCAT = null; HOOKSEL = []; HOOKAI = []; renderHooks(); msUI();
   if (!raw) save();
   $('#saveState').style.color = ''; $('#saveState').textContent = 'Tudo é salvo automaticamente.';
   setTimeout(captureThumb, 1500);
@@ -2126,7 +2243,8 @@ function goHome(){
 function createProject(){
   const name = $('#newName').value.trim() || ('Vídeo ' + (METAS.length + 1));
   const id = 'p' + uid();
-  if (!lsSet(pkey(id), JSON.stringify(normST(null)))){ toast('Não consegui criar: o navegador bloqueou o armazenamento'); return; }
+  const ms = msRead(); const st0 = ms && ms.auto ? msApplyTo(normST(null), ms) : normST(null);
+  if (!lsSet(pkey(id), JSON.stringify(st0))){ toast('Não consegui criar: o navegador bloqueou o armazenamento'); return; }
   metaWrite(list => list.push({id, name, updated: Date.now()})); cloudQueue(id, 0); $('#newName').value = ''; openProject(id);
 }
 async function gc(){
@@ -2304,7 +2422,8 @@ async function initCloud(){
     const [db, user, assets] = await Promise.all([window.claude.use('db'), window.claude.use('user'), window.claude.use('assets')]);
     if (!db || !user) return; const uidv = await user.id(); if (!uidv) return;
     const base = db.doc('data/users/' + uidv + '/vsl');
-    CLOUD = {db, assets, col: base.collection('projects'), files: db.doc('data/users/' + uidv + '/vslfiles'), lib: db.doc('data/users/' + uidv + '/vsllib')};
+    CLOUD = {db, assets, col: base.collection('projects'), files: db.doc('data/users/' + uidv + '/vslfiles'), lib: db.doc('data/users/' + uidv + '/vsllib'), style: db.doc('data/users/' + uidv + '/vslstyle')};
+    try { const g = await CLOUD.style.get(); const c = g.exists ? g.data() : null; const l = msRead(); if (c && (!l || (c.updated || 0) > (l.updated || 0))){ lsSet(MSKEY, JSON.stringify(c)); msUI(); } else if (l && (!c || (l.updated || 0) > (c.updated || 0))) CLOUD.style.set(l).catch(() => {}); } catch(e){}
     try { const g = await CLOUD.lib.get(); if (g.exists){ const c = g.data() || {}; const L = libRead(); const removed = [...new Set([...(L.removed||[]), ...((c.removed)||[])])]; const map = new Map(); [...(c.items||[]), ...L.items].forEach(x => map.set(x.id, x)); lsSet(LKEY, JSON.stringify({items: [...map.values()].filter(x => !removed.includes(x.id)), removed})); } } catch(e){}
     try { const f = await CLOUD.files.get(); if (f.exists){ const mp = (f.data() || {}).map || {}; FILEMAP = {...mp, ...FILEMAP}; lsSet(FMKEY, JSON.stringify(FILEMAP)); } } catch(e){}
   } catch(e){ CLOUD = null; }
