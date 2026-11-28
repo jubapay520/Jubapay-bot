@@ -283,6 +283,7 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     <div class="row">
       <button class="btn primary grow" id="addMany">Encher as cenas vazias (várias fotos)</button>
       <button class="btn grow" id="fillLib">🖼 Encher com a galeria</button>
+      <button class="btn go wide" id="autoFill">✨ Completar fotos automaticamente</button>
     </div>
     <details id="promptBox" open>
       <summary>Prompts para criar as imagens</summary>
@@ -686,7 +687,8 @@ const capText = t => ST.style.upper ? t.toUpperCase() : t;
 function envelope(buf){
   const d = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.round(sr*0.02), n = Math.max(1, Math.floor(d.length/hop));
   const e = new Float32Array(n);
-  for (let i=0;i<n;i++){ let s=0; const a=i*hop, b=Math.min(d.length, a+hop); for (let j=a;j<b;j+=2) s+=d[j]*d[j]; e[i]=Math.sqrt(s/(hop/2)); }
+  const ka = Math.exp(-2*Math.PI*250/sr); let hp = 0, px = 0;
+  for (let i=0;i<n;i++){ let s=0; const a=i*hop, b=Math.min(d.length, a+hop); for (let j=a;j<b;j++){ const xv = d[j]; hp = ka*(hp + xv - px); px = xv; s += hp*hp; } e[i]=Math.sqrt(s/hop); }
   const so = Array.from(e).sort((a,b)=>a-b);
   const noise = so[Math.floor(n*0.1)]||0, peak = so[Math.floor(n*0.95)]||0;
   const thr = noise + (peak-noise)*0.1;
@@ -878,27 +880,37 @@ function build(){
     const {v, hop} = NARR.env; const vi = []; for (let i=0;i<v.length;i++) if (v[i]) vi.push(i);
     if (vi.length > 5){
       const nS = L.length, ws = words.map(weight), nF = v.length, V = vi.length;
-      const sw = Array.from({length:nS}, () => []); words.forEach((w,i) => sw[w.s].push(i));
-      const sceneW = sw.map(ix => ix.reduce((a,i) => a + ws[i], 0)); const W0 = sceneW.reduce((a,b)=>a+b,0) || 1;
+      const manual = ST.anchors && ST.anchors.sig === narrSig(nS) && ST.anchors.t.length === nS-1;
+      // units: one per sentence (a scene can hold several); with hand-tapped sync, one per scene
+      const unitOf = []; let u = 0;
+      words.forEach((w, i) => { if (i > 0 && (w.s !== words[i-1].s || (!manual && /[.!?…]["”']?$/.test(words[i-1].t)))) u++; unitOf.push(u); });
+      const nU = u + 1, uw = Array.from({length:nU}, () => []); words.forEach((w, i) => uw[unitOf[i]].push(i));
+      const unitW = uw.map(ix => ix.reduce((a,i) => a + ws[i], 0)); const W0 = unitW.reduce((a,b)=>a+b,0) || 1;
       let bounds = null;
-      // 1) scene starts tapped by hand
-      if (ST.anchors && ST.anchors.sig === narrSig(nS) && ST.anchors.t.length === nS-1) bounds = [0, ...ST.anchors.t.map(x => Math.round(x/hop)), nF];
-      // 2) otherwise snap scene changes to the pauses in the voice
-      if (!bounds){
+      if (manual){ bounds = [0, ...ST.anchors.t.map(x => Math.round(x/hop)), nF]; }
+      else {
         const cumV = new Int32Array(nF+1); for (let i=0;i<nF;i++) cumV[i+1] = cumV[i] + v[i];
-        const first = vi[0], last = vi[V-1], pauses = []; let i = first;
-        while (i < last){ if (!v[i]){ let j = i; while (j < last && !v[j]) j++; if (j - i >= 9) pauses.push({mid: Math.round((i+j)/2), cv: cumV[i], len: j-i}); i = j; } else i++; }
-        bounds = [0]; let pi = 0, acc = 0; const avg = V/nS;
-        for (let k=1;k<nS;k++){
-          acc += sceneW[k-1]; const exp = acc/W0*V; let best = -1, bestScore = Infinity;
-          for (let q=pi;q<pauses.length;q++){ const d = Math.abs(pauses[q].cv - exp)/avg; if (d > 0.45){ if (pauses[q].cv > exp) break; continue; } const sc = d - Math.min(0.6, pauses[q].len*hop)*0.4; if (sc < bestScore){ bestScore = sc; best = q; } }
-          if (best >= 0){ bounds.push(pauses[best].mid); pi = best+1; } else bounds.push(vi[Math.min(V-1, Math.max(0, Math.round(exp)))]);
+        const first = vi[0], last = vi[V-1], P = []; let i = first;
+        while (i < last){ if (!v[i]){ let j = i; while (j < last && !v[j]) j++; if (j - i >= 8) P.push({mid: Math.round((i+j)/2), end: j, cv: cumV[i], len: (j-i)*hop}); i = j; } else i++; }
+        const avg = V/nU, m = P.length, exp = []; let acc = 0; for (let k=1;k<nU;k++){ acc += unitW[k-1]; exp.push(acc/W0*V); }
+        // global choice of which pause starts each sentence: near the expected place, longer pauses preferred
+        const INF = 1e9, f = [new Float64Array(m+1).fill(INF)], back = []; f[0][0] = 0;
+        for (let k=0;k<exp.length;k++){
+          const nf = new Float64Array(m+1).fill(INF), bk = new Int32Array(m+1).fill(-1), bu = new Int8Array(m+1);
+          for (let L0=0; L0<=m; L0++){ const c0 = f[k][L0]; if (c0 >= INF) continue;
+            if (c0 + 0.7 < nf[L0]){ nf[L0] = c0 + 0.7; bk[L0] = L0; bu[L0] = 0; }
+            for (let j=L0; j<m; j++){ const d = Math.abs(P[j].cv - exp[k])/avg; if (d > 1.1){ if (P[j].cv > exp[k]) break; continue; }
+              const c = c0 + d - 0.9*Math.min(P[j].len, 1.5); if (c < nf[j+1]){ nf[j+1] = c; bk[j+1] = L0; bu[j+1] = 1; } } }
+          f.push(nf); back.push({bk, bu});
         }
-        bounds.push(nF);
+        let L1 = 0, best = INF; f[exp.length].forEach((c, j) => { if (c < best){ best = c; L1 = j; } });
+        const pick = new Array(exp.length);
+        for (let k=exp.length-1; k>=0; k--){ const {bk, bu} = back[k]; pick[k] = bu[L1] ? L1 - 1 : -1; L1 = bk[L1]; }
+        bounds = [0, ...pick.map((j, k) => j >= 0 ? P[j].end : vi[Math.min(V-1, Math.max(0, Math.round(exp[k])))]), nF];
       }
       for (let k=1;k<bounds.length;k++) if (bounds[k] < bounds[k-1]) bounds[k] = bounds[k-1];
-      // 3) spread each scene's words over the voiced frames inside it
-      sw.forEach((ix, k) => {
+      // spread each unit's words over the voiced frames inside it
+      uw.forEach((ix, k) => {
         if (!ix.length) return; const a = bounds[k], b = Math.max(bounds[k+1], a+1);
         const fr = []; for (let i=a;i<b;i++) if (v[i]) fr.push(i);
         const tw = ix.reduce((x,i) => x + ws[i], 0) || 1; let c = 0;
@@ -906,6 +918,8 @@ function build(){
         const F = fr.length;
         ix.forEach(i => { const s0 = Math.floor(c/tw*F); c += ws[i]; const e0 = Math.max(s0, Math.ceil(c/tw*F)-1); words[i].start = fr[Math.min(s0,F-1)]*hop; words[i].end = fr[Math.min(e0,F-1)]*hop + hop; });
       });
+      // show each word a hair before it is spoken: reads as in sync
+      words.forEach(w => { w.start = Math.max(0, w.start - 0.08); });
       aligned = true;
     }
   }
@@ -2242,6 +2256,35 @@ $('#libUse').onclick = async () => {
   toast(ms.length + (ms.length === 1 ? ' foto adicionada' : ' fotos adicionadas'));
 };
 $('#fillLib').onclick = () => openLib({mode: 'pick'});
+// Puts a photo in every empty scene and one new photo every ~3.5 s in long scenes, best tag match from the gallery first.
+$('#autoFill').onclick = async () => {
+  const L = lines(), n = L.length; build();
+  const used = new Set(); MEDIA.forEach(a => (a || []).forEach(m => used.add(m.id)));
+  const split = t => norm(t).split(/[\s,]+/).filter(w => w.length > 2);
+  const pool = libRead().items.map(x => ({...x, words: new Set(split(x.tag + ' ' + x.name))}));
+  const own = MEDIA.flat().filter(Boolean);
+  if (!pool.length && !own.length){ toast('Coloque fotos na galeria ou em alguma cena primeiro'); return; }
+  snapshot('completar fotos'); toast('Escolhendo fotos…'); let added = 0;
+  own.forEach(m => { if (!pool.some(x => x.id === m.id)) pool.push({id: m.id, tag: '', name: m.name || '', words: new Set()}); });
+  const pick = i => {
+    const want = new Set(split(sceneTag(i))); const near = new Set([...(MEDIA[i-1] || []), ...(MEDIA[i] || []), ...(MEDIA[i+1] || [])].map(m => m.id));
+    let best = null, bs = -Infinity;
+    for (const x of pool){ if (near.has(x.id)) continue; let sc = used.has(x.id) ? -10 : 0; x.words.forEach(w => { if (want.has(w)) sc += 2; }); if (sc > bs){ bs = sc; best = x; } }
+    return best || pool[i % pool.length];
+  };
+  while (MEDIA.length < n) MEDIA.push([]);
+  for (let i = 0; i < n; i++){
+    const sc = TM.scenes[i]; const dur = sc ? Math.min(sc.end - sc.start, i === n-1 ? 4 : 99) : 3;
+    const need = Math.max(1, Math.min(3, Math.round(dur/3.5))) - (MEDIA[i] || []).length;
+    for (let k = 0; k < need; k++){
+      let m = null; const x = pick(i);
+      if (x){ used.add(x.id); const r = await getFile(x.id); if (r) m = await makeMedia(r.blob, r.type, r.name, x.id); }
+      if (m){ MEDIA[i].push(m); added++; }
+    }
+  }
+  persistMedia(); renderScenes(); redraw();
+  toast(added ? added + (added === 1 ? ' foto colocada. Toque ▶ para ver' : ' fotos colocadas. Toque ▶ para ver') : 'Todas as cenas já têm fotos suficientes');
+};
 $('#homeLib').onclick = () => openLib({mode: 'manage', fromHome: true});
 
 /* ---------- cloud: projects and files kept in the person's Claude account ---------- */
