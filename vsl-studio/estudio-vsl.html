@@ -545,7 +545,7 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     <p class="empty" id="libEmpty" hidden>A galeria está vazia. Toda foto que você coloca numa cena entra aqui sozinha. Você também pode enviar fotos direto para a galeria em Organizar.</p>
     <div id="libPickBar" class="row"><span class="pill" id="libCount">0 selecionadas</span><button class="btn primary grow" id="libUse" disabled>Adicionar</button></div>
     <div id="libManageBar" hidden class="card inner">
-      <div id="libEdit" hidden class="row"><input type="text" id="libTagInp" placeholder="Etiqueta (ex.: casal brigando)" aria-label="Etiqueta da foto" style="flex:1"><button class="btn small primary" id="libTagSave">Salvar</button><button class="btn small danger" id="libDel">Tirar da galeria</button></div>
+      <div id="libEdit" hidden class="row"><input type="text" id="libTagInp" placeholder="Etiqueta (ex.: casal brigando)" aria-label="Etiqueta da foto" style="flex:1"><button class="btn small primary" id="libTagSave">Salvar</button><button class="btn small danger" id="libDel">Tirar da galeria</button><button class="btn small" id="libNoAuto">Não usar no automático</button></div>
       <div class="row"><input type="text" id="libNewTag" placeholder="Etiqueta para as fotos novas" aria-label="Etiqueta para as fotos novas" style="flex:1"><button class="btn small" id="libUpBtn">+ Enviar fotos</button></div>
       <input type="file" id="libFile" accept="image/*,video/*" multiple hidden>
     </div>
@@ -2334,6 +2334,7 @@ async function thumbNext(){
         if ((r.type || r.blob.type || '').startsWith('video')){ const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url; await new Promise(res => { v.onloadeddata = res; v.onerror = res; setTimeout(res, 4000); }); try { v.currentTime = Math.min(0.5, (v.duration || 1)/2); await new Promise(res => { v.onseeked = res; setTimeout(res, 1500); }); } catch(e){} src = v; sw = v.videoWidth; sh = v.videoHeight; }
         else { const im = new Image(); im.src = url; try { await im.decode(); } catch(e){} src = im; sw = im.naturalWidth; sh = im.naturalHeight; }
         if (sw && sh){ const c = document.createElement('canvas'); c.width = 180; c.height = 320; const g = c.getContext('2d'); const k = Math.max(180/sw, 320/sh); g.drawImage(src, (180 - sw*k)/2, (320 - sh*k)*0.4, sw*k, sh*k); await DB.put('th:' + id, c.toDataURL('image/jpeg', 0.72)); }
+        if (src && src.tagName === 'VIDEO'){ src.removeAttribute('src'); src.load(); }
         URL.revokeObjectURL(url);
       }
     }
@@ -2377,10 +2378,11 @@ function renderLib(){
     const im = document.createElement('img'); im.alt = ''; b.appendChild(im);
     if (x.type === 'vid'){ const v = document.createElement('span'); v.className = 'vt'; v.textContent = 'vídeo'; b.appendChild(v); }
     if (pick && k >= 0){ const n = document.createElement('span'); n.className = 'num'; n.textContent = k + 1; b.appendChild(n); }
-    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = x.tag || 'sem etiqueta'; b.appendChild(l);
+    const why = libAutoReason(x); if (why){ const nb = document.createElement('span'); nb.className = 'num'; nb.style.cssText = 'background:#3a1f22;color:#ffb3b6;left:4px;right:auto;top:auto;bottom:34px;font-size:10px'; nb.textContent = 'fora do automático'; nb.title = why; b.appendChild(nb); }
+    const l = document.createElement('span'); l.className = 'lbl'; l.textContent = (x.tag || 'sem etiqueta') + (why ? ' · ' + why : ''); b.appendChild(l);
     b.onclick = () => {
       if (pick){ const j = LIBSEL.indexOf(x.id); if (j >= 0) LIBSEL.splice(j, 1); else LIBSEL.push(x.id); }
-      else { LIBEDIT = LIBEDIT === x.id ? null : x.id; $('#libTagInp').value = x.tag || ''; }
+      else { LIBEDIT = LIBEDIT === x.id ? null : x.id; $('#libTagInp').value = x.tag || ''; $('#libNoAuto').textContent = x.noAuto ? 'Voltar a usar no automático' : 'Não usar no automático'; }
       renderLib();
     };
     g.appendChild(b);
@@ -2393,6 +2395,7 @@ $('#libClose').onclick = closeLib;
 $('#libSheet').onclick = e => { if (e.target === $('#libSheet')) closeLib(); };
 $('#libSearch').oninput = () => renderLib();
 $$('#libModeSeg button').forEach(b => b.onclick = () => { LIBMODE = {...LIBMODE, mode: b.dataset.v}; LIBEDIT = null; renderLib(); });
+$('#libNoAuto').onclick = () => { if (!LIBEDIT) return; const id = LIBEDIT; libWrite(L => { const it = L.items.find(x => x.id === id); if (it) it.noAuto = !it.noAuto; }); LIBEDIT = null; renderLib(); toast('Preferência salva'); };
 $('#libTagSave').onclick = () => { if (!LIBEDIT) return; libTag(LIBEDIT, $('#libTagInp').value.trim(), true); LIBEDIT = null; renderLib(); toast('Etiqueta salva'); };
 $('#libTagInp').onkeydown = e => { if (e.key === 'Enter') $('#libTagSave').click(); };
 let libDelArm = 0;
@@ -2416,34 +2419,68 @@ $('#libUse').onclick = async () => {
   toast(ms.length + (ms.length === 1 ? ' foto adicionada' : ' fotos adicionadas'));
 };
 $('#fillLib').onclick = () => openLib({mode: 'pick'});
+
 // Puts a photo in every empty scene and one new photo every ~3.5 s in long scenes, best tag match from the gallery first.
+// Skips what is not a scene photo: phone screenshots, long videos (finished VSLs), files missing on this phone and in the cloud,
+// and anything marked "não usar no automático". Copies of the same picture count as one.
+async function libMeasure(items){
+  const upd = {};
+  for (const x of items){
+    if (x.chk) continue;
+    const r = await getFile(x.id); const info = {chk: 1};
+    if (!r || !r.blob){ info.gone = 1; }
+    else if ((r.type || r.blob.type || '').startsWith('video') || x.type === 'vid'){
+      const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; const u = URL.createObjectURL(r.blob); v.src = u;
+      await new Promise(res => { v.onloadedmetadata = res; v.onerror = res; setTimeout(res, 4000); });
+      info.w = v.videoWidth || 0; info.h = v.videoHeight || 0; info.dur = isFinite(v.duration) ? Math.round(v.duration*10)/10 : 0; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u);
+    } else {
+      const im = new Image(); const u = URL.createObjectURL(r.blob); im.src = u; try { await im.decode(); } catch(e){}
+      info.w = im.naturalWidth || 0; info.h = im.naturalHeight || 0; URL.revokeObjectURL(u);
+    }
+    upd[x.id] = info; Object.assign(x, info);
+  }
+  if (Object.keys(upd).length) libWrite(L => L.items.forEach(it => { if (upd[it.id]) Object.assign(it, upd[it.id]); }));
+}
+function libAutoReason(x){
+  if (x.noAuto) return 'você marcou para não usar';
+  if (x.gone) return 'arquivo não encontrado';
+  const ratio = x.w && x.h ? x.h / x.w : 0;
+  if (x.type === 'vid' && x.dur > 15) return 'vídeo longo (parece uma VSL pronta)';
+  if (ratio > 2.08 && ratio < 2.25) return 'parece um print de tela';
+  return '';
+}
+const sameKey = x => { const n = norm(x.name || ''); return /^[0-9a-f]{8}-[0-9a-f]{4}|^img_\d+/.test(n) ? n : x.id; };
 $('#autoFill').onclick = async () => {
   const L = lines(), n = L.length; build();
-  const used = new Set(); MEDIA.forEach(a => (a || []).forEach(m => used.add(m.id)));
+  toast('Conferindo a galeria…');
+  const all = libRead().items; await libMeasure(all);
   const split = t => norm(t).split(/[\s,]+/).filter(w => w.length > 2);
-  const pool = libRead().items.map(x => ({...x, words: new Set(split(x.tag + ' ' + x.name))}));
-  const own = MEDIA.flat().filter(Boolean);
-  if (!pool.length && !own.length){ toast('Coloque fotos na galeria ou em alguma cena primeiro'); return; }
-  snapshot('completar fotos'); toast('Escolhendo fotos…'); let added = 0;
-  own.forEach(m => { if (!pool.some(x => x.id === m.id)) pool.push({id: m.id, tag: '', name: m.name || '', words: new Set()}); });
+  const seenKey = new Set(); const pool = [];
+  all.forEach(x => { if (libAutoReason(x)) return; const k = sameKey(x); if (seenKey.has(k)) return; seenKey.add(k); pool.push({...x, key: k, words: new Set(split(x.tag + ' ' + x.name))}); });
+  const skipped = all.filter(x => libAutoReason(x)).length;
+  if (!pool.length){ toast('Nenhuma foto boa na galeria para usar. Envie fotos em Minha galeria'); return; }
+  const keyOf = id => { const it = all.find(x => x.id === id); return it ? sameKey(it) : id; };
+  const used = new Set(); MEDIA.forEach(a => (a || []).forEach(m => used.add(keyOf(m.id))));
+  snapshot('completar fotos'); let added = 0;
   const pick = i => {
-    const want = new Set(split(sceneTag(i))); const near = new Set([...(MEDIA[i-1] || []), ...(MEDIA[i] || []), ...(MEDIA[i+1] || [])].map(m => m.id));
+    const want = new Set(split(sceneTag(i))); const near = new Set([...(MEDIA[i-1] || []), ...(MEDIA[i] || []), ...(MEDIA[i+1] || [])].map(m => keyOf(m.id)));
     let best = null, bs = -Infinity;
-    for (const x of pool){ if (near.has(x.id)) continue; let sc = used.has(x.id) ? -10 : 0; x.words.forEach(w => { if (want.has(w)) sc += 2; }); if (sc > bs){ bs = sc; best = x; } }
-    return best || pool[i % pool.length];
+    for (const x of pool){ if (near.has(x.key)) continue; let sc = used.has(x.key) ? -10 : 0; x.words.forEach(w => { if (want.has(w)) sc += 2; }); if (sc > bs){ bs = sc; best = x; } }
+    return best;
   };
   while (MEDIA.length < n) MEDIA.push([]);
   for (let i = 0; i < n; i++){
     const sc = TM.scenes[i]; const dur = sc ? Math.min(sc.end - sc.start, i === n-1 ? 4 : 99) : 3;
     const need = Math.max(1, Math.min(3, Math.round(dur/3.5))) - (MEDIA[i] || []).length;
     for (let k = 0; k < need; k++){
-      let m = null; const x = pick(i);
-      if (x){ used.add(x.id); const r = await getFile(x.id); if (r) m = await makeMedia(r.blob, r.type, r.name, x.id); }
-      if (m){ MEDIA[i].push(m); added++; }
+      const x = pick(i); if (!x) break;
+      used.add(x.key); const r = await getFile(x.id); if (!r) continue;
+      MEDIA[i].push(await makeMedia(r.blob, r.type, r.name, x.id)); added++;
     }
   }
   persistMedia(); renderScenes(); redraw();
-  toast(added ? added + (added === 1 ? ' foto colocada. Toque ▶ para ver' : ' fotos colocadas. Toque ▶ para ver') : 'Todas as cenas já têm fotos suficientes');
+  const msg = added ? added + (added === 1 ? ' foto colocada' : ' fotos colocadas') : 'Todas as cenas já têm fotos suficientes';
+  toast(skipped ? `${msg}. ${skipped} da galeria ficaram de fora (prints, vídeos longos ou marcadas)` : msg);
 };
 $('#homeLib').onclick = () => openLib({mode: 'manage', fromHome: true});
 
