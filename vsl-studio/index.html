@@ -703,8 +703,8 @@ const DB = (() => {
   const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('estudio-vsl', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
   const run = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('f', mode); const rq = fn(t.objectStore('f')); t.oncomplete = () => res(rq ? rq.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); };
   return {
-    put: (k, v) => run('readwrite', s => s.put(v, k)).catch(() => {}),
-    get: k => run('readonly', s => s.get(k)).catch(() => null),
+    put: async (k, v) => { try { if (v && v.blob instanceof Blob){ const buf = await v.blob.arrayBuffer(); v = {buf, type: v.type || v.blob.type || '', name: v.name || ''}; } } catch(e){} return run('readwrite', s => s.put(v, k)).catch(() => {}); },
+    get: async k => { const v = await run('readonly', s => s.get(k)).catch(() => null); if (v && v.buf){ v.blob = new Blob([v.buf], {type: v.type || ''}); delete v.buf; } return v; },
     del: k => run('readwrite', s => s.delete(k)).catch(() => {}),
     clear: () => run('readwrite', s => s.clear()).catch(() => {}),
     keys: () => run('readonly', s => s.getAllKeys()).catch(() => [])
@@ -2427,8 +2427,8 @@ $('#fillLib').onclick = () => openLib({mode: 'pick'});
 async function libMeasure(items){
   const upd = {};
   for (const x of items){
-    if (x.chk) continue;
-    const r = await getFile(x.id); const info = {chk: 1};
+    if (x.chk >= 2) continue;
+    const r = await getFile(x.id); const info = {chk: 2, gone: 0};
     if (!r || !r.blob){ info.gone = 1; }
     else if ((r.type || r.blob.type || '').startsWith('video') || x.type === 'vid'){
       const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; const u = URL.createObjectURL(r.blob); v.src = u;
@@ -2436,7 +2436,7 @@ async function libMeasure(items){
       info.w = v.videoWidth || 0; info.h = v.videoHeight || 0; info.dur = isFinite(v.duration) ? Math.round(v.duration*10)/10 : 0; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u);
     } else {
       const im = new Image(); const u = URL.createObjectURL(r.blob); im.src = u; try { await im.decode(); } catch(e){}
-      info.w = im.naturalWidth || 0; info.h = im.naturalHeight || 0; URL.revokeObjectURL(u);
+      info.w = im.naturalWidth || 0; info.h = im.naturalHeight || 0; URL.revokeObjectURL(u); if (!info.w) info.gone = 1;
     }
     upd[x.id] = info; Object.assign(x, info);
   }
@@ -2462,11 +2462,11 @@ $('#autoFill').onclick = async () => {
   if (!pool.length){ toast('Nenhuma foto boa na galeria para usar. Envie fotos em Minha galeria'); return; }
   const keyOf = id => { const it = all.find(x => x.id === id); return it ? sameKey(it) : id; };
   const used = new Set(); MEDIA.forEach(a => (a || []).forEach(m => used.add(keyOf(m.id))));
-  snapshot('completar fotos'); let added = 0;
+  snapshot('completar fotos'); let added = 0; const bad = new Set();
   const pick = i => {
     const want = new Set(split(sceneTag(i))); const near = new Set([...(MEDIA[i-1] || []), ...(MEDIA[i] || []), ...(MEDIA[i+1] || [])].map(m => keyOf(m.id)));
     let best = null, bs = -Infinity;
-    for (const x of pool){ if (near.has(x.key)) continue; let sc = used.has(x.key) ? -10 : 0; x.words.forEach(w => { if (want.has(w)) sc += 2; }); if (sc > bs){ bs = sc; best = x; } }
+    for (const x of pool){ if (near.has(x.key) || bad.has(x.key)) continue; let sc = used.has(x.key) ? -10 : 0; x.words.forEach(w => { if (want.has(w)) sc += 2; }); if (sc > bs){ bs = sc; best = x; } }
     return best;
   };
   while (MEDIA.length < n) MEDIA.push([]);
@@ -2475,8 +2475,10 @@ $('#autoFill').onclick = async () => {
     const need = Math.max(1, Math.min(3, Math.round(dur/3.5))) - (MEDIA[i] || []).length;
     for (let k = 0; k < need; k++){
       const x = pick(i); if (!x) break;
-      used.add(x.key); const r = await getFile(x.id); if (!r) continue;
-      MEDIA[i].push(await makeMedia(r.blob, r.type, r.name, x.id)); added++;
+      used.add(x.key); const r = await getFile(x.id); if (!r){ bad.add(x.key); k--; continue; }
+      const m = await makeMedia(r.blob, r.type, r.name, x.id);
+      if (m.type === 'img' && !m.el.naturalWidth){ bad.add(x.key); k--; continue; }
+      MEDIA[i].push(m); added++;
     }
   }
   persistMedia(); renderScenes(); redraw();
@@ -2557,16 +2559,40 @@ async function upNext(){
   }
   upBusy = false; cloudStateUI(); if (UPQ.length) setTimeout(upNext, 300);
 }
+const FILE_OK = new Set();
+async function fileUsable(r){
+  if (!r || !r.blob || !r.blob.size) return false;
+  const t = (r.type || r.blob.type || '').toLowerCase();
+  const url = URL.createObjectURL(r.blob);
+  try {
+    if (t.startsWith('image')){ const im = new Image(); im.src = url; try { await im.decode(); } catch(e){} return im.naturalWidth > 0; }
+    if (t.startsWith('video')){ const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.src = url; const ok = await new Promise(res => { v.onloadedmetadata = () => res(v.videoWidth > 0); v.onerror = () => res(false); setTimeout(() => res(v.readyState >= 1), 5000); }); v.removeAttribute('src'); v.load(); return ok; }
+    return true;
+  } finally { URL.revokeObjectURL(url); }
+}
 async function getFile(id){
-  const r = await DB.get(id); if (r) return r;
+  const r = await DB.get(id);
+  if (r && (FILE_OK.has(id) || await fileUsable(r))){ FILE_OK.add(id); return r; }
   const e = FILEMAP[id]; if (!e || !e.a) return null;
   try {
-    const resp = await fetch('/_blob/' + e.a); if (!resp.ok) return null;
-    let blob;
-    if (e.w){ const b64 = (await resp.text()).trim(); const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i); blob = new Blob([u8], {type: e.t || 'application/octet-stream'}); }
-    else { const b = await resp.blob(); blob = new Blob([b], {type: e.t || b.type}); }
-    const rec = {blob, type: e.t || blob.type, name: e.n || 'arquivo'}; await DB.put(id, rec); return rec;
-  } catch(err){ return null; }
+    const resp = await fetch('/_blob/' + e.a, {credentials: 'include'});
+    if (resp.ok){
+      let blob;
+      if (e.w){ const b64 = (await resp.text()).trim(); const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i); blob = new Blob([u8], {type: e.t || 'application/octet-stream'}); }
+      else { const b = await resp.blob(); blob = new Blob([b], {type: e.t || b.type}); }
+      const rec = {blob, type: e.t || blob.type, name: e.n || 'arquivo'};
+      if (await fileUsable(rec)){ await DB.put(id, rec); FILE_OK.add(id); return rec; }
+    }
+  } catch(err){}
+  if (!e.w && (e.t || '').startsWith('image')){
+    try {
+      const im = new Image(); im.src = '/_blob/' + e.a; await im.decode();
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
+      const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.93));
+      if (blob){ const rec = {blob, type: 'image/jpeg', name: e.n || 'foto.jpg'}; await DB.put(id, rec); FILE_OK.add(id); return rec; }
+    } catch(err){}
+  }
+  return null;
 }
 function backupAllFiles(){
   if (!CLOUD || !CLOUD.assets) return;
