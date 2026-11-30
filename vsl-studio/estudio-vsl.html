@@ -152,6 +152,19 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 .hooks button[aria-pressed=true]{border-color:var(--accent)}
 .hooks button[aria-pressed=true] .tick{background:var(--accent);border-color:var(--accent);color:#fff}
 .mystyle{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.easy-dots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.easy-dots button{border:0;background:transparent;color:var(--mute);font:700 11px var(--body);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;padding:0}
+.easy-dots button i{display:block;width:100%;height:5px;border-radius:3px;background:var(--line)}
+.easy-dots button.done i{background:var(--go)}
+.easy-dots button[aria-current=step]{color:var(--fg)}
+.easy-dots button[aria-current=step] i{background:var(--accent)}
+.easy h2{font-size:18px}
+.bigbtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:700 15px var(--body);cursor:pointer}
+.bigbtn small{display:block;color:var(--mute);font:500 12.5px var(--body);margin-top:2px}
+.bigbtn .ic{font-size:22px;flex:none;width:30px;text-align:center}
+.bigbtn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.bigbtn.main small{color:rgba(255,255,255,.85)}
+.status{display:flex;gap:6px;flex-wrap:wrap}
 .toast{position:fixed;z-index:40;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--fg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
 </style>
@@ -182,6 +195,7 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     <button class="btn small" id="undoBtn" disabled aria-label="Desfazer">↶ Desfazer</button>
   </header>
   <p class="hint" id="saveState" aria-live="polite">Tudo é salvo automaticamente.</p>
+  <div class="seg" id="modeSwitch" style="--n:2"><button data-v="easy">Modo fácil</button><button data-v="full">Modo completo</button></div>
 
   <section class="monitor" aria-label="Prévia do vídeo">
     <canvas id="cv" width="720" height="1280"></canvas>
@@ -190,6 +204,15 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
       <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Posição na prévia">
       <span class="time" id="timeLbl">0:00 / 0:00</span>
       <button class="btn icon" id="safeBtn" aria-pressed="false" aria-label="Mostrar a área que o Instagram cobre" title="Área segura">▢</button>
+    </div>
+  </section>
+
+  <section class="card easy" id="easyCard" hidden>
+    <div class="easy-dots" id="easyDots"></div>
+    <div id="easyBody" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div class="row">
+      <button class="btn" id="easyBack">← Voltar</button>
+      <button class="btn primary grow" id="easyNext">Próximo →</button>
     </div>
   </section>
 
@@ -382,6 +405,11 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     <div class="slider" id="rateBox"><span>Ritmo sem áudio (palavras por segundo)</span><output id="rateOut">2,6</output><input type="range" id="rate" min="1.6" max="4" step="0.1" value="2.6"></div>
     <div class="slider"><span>Volume da voz</span><output id="nvOut">100%</output><input type="range" id="narrVol" min="0" max="2" step="0.05" value="1"></div>
 
+    <div class="card inner">
+      <h3>Som de estúdio</h3>
+      <label class="check"><input type="checkbox" id="studio"> Deixar o som profissional (voz no volume certo e música que abaixa quando a voz fala)</label>
+      <div class="slider" id="duckBox"><span>Quanto a música abaixa durante a voz</span><output id="duckOut"></output><input type="range" id="duck" min="0.1" max="1" step="0.05"></div>
+    </div>
     <h2 style="margin-top:6px">Música de fundo</h2>
     <div class="row">
       <button class="btn grow" id="musicBtn">Escolher música</button>
@@ -494,6 +522,11 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
           <label class="f">Cor de destaque<input type="color" id="hi"></label>
         </div>
         <label class="check"><input type="checkbox" id="upper"> Tudo em maiúsculas</label>
+        <label class="check"><input type="checkbox" id="kw"> Destacar palavras-chave (com um "pulo" quando aparecem)</label>
+        <div class="grid2">
+          <label class="f">Cor das palavras-chave<input type="color" id="kwColor"></label>
+          <label class="f">Palavras extras (separe por vírgula)<input type="text" id="kwExtra" placeholder="ex.: tarot, Juliana"></label>
+        </div>
       </div>
     </details>
 
@@ -657,9 +690,9 @@ const DEFAULT_STYLE = {mode:'type', font:'montserrat', bg:'stroke', upper:true, 
   kenburns:true, fade:0.3, vidSound:false,
   ctaOn:true, ctaL1:'ME CHAMA AGORA', ctaL2:'NO WHATSAPP', chev:'#1e90ff', btnColor:'#25d366', ctaBtn:false, tail:2.5,
   icon:'whats', arrow:'chev', anim:'cascade', arrowN:5, iconSz:8.5,
-  ovPos:'cta', ovSize:18, ovRound:true, sfxVisual:true, ctaY:58, ratio:'916'};
+  ovPos:'cta', ovSize:18, ovRound:true, sfxVisual:true, ctaY:58, ratio:'916', kw:true, kwColor:'auto', kwExtra:''};
 const DEFAULT_AUDIO = {trimStart:0, trimEnd:0, shortPauses:false, maxPause:0.4, speed:1, extraPause:0};
-const BASE = {script: TPL["Sinais escondidos (como o seu vídeo)"], style:{...DEFAULT_STYLE}, audio:{...DEFAULT_AUDIO}, offset:0, rate:2.6, narrVol:1, musicVol:0.15, musicFade:true, prompts:[], moods:[], hold:[], motion:[], trans:[], fy:{}, anchors:null, safe:false, genMusic:false, sfx:null, sfxVol:0.9, files:{scenes:[], narr:null, music:null, ov:null, sfx:[]}};
+const BASE = {script: TPL["Sinais escondidos (como o seu vídeo)"], style:{...DEFAULT_STYLE}, audio:{...DEFAULT_AUDIO}, offset:0, rate:2.6, narrVol:1, musicVol:0.15, musicFade:true, studio:true, duck:0.35, prompts:[], moods:[], hold:[], motion:[], trans:[], fy:{}, anchors:null, safe:false, genMusic:false, sfx:null, sfxVol:0.9, files:{scenes:[], narr:null, music:null, ov:null, sfx:[]}};
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch(e){ return false; } };
 const lsDel = k => { try { localStorage.removeItem(k); } catch(e){} };
@@ -778,6 +811,10 @@ function processNarr(){
     });
   }
   NARR.buffer = stretch(out, A.speed || 1); NARR.env = envelope(NARR.buffer);
+  // loudness of the voice (only where someone is speaking) -> gain to a steady broadcast level
+  { const d = NARR.buffer.getChannelData(0), sr = NARR.buffer.sampleRate, hop = Math.round(sr*0.02), v = NARR.env.v; let sum = 0, cnt = 0, peak = 0;
+    for (let i=0;i<v.length;i++){ if (!v[i]) continue; const a = i*hop, b = Math.min(d.length, a+hop); for (let j=a;j<b;j++){ sum += d[j]*d[j]; const q = Math.abs(d[j]); if (q > peak) peak = q; } cnt += b-a; }
+    const rms = cnt ? Math.sqrt(sum/cnt) : 0.1; NARR.norm = Math.max(0.5, Math.min(4, 0.14/Math.max(rms, 1e-4))); NARR.peak = peak; }
 }
 /* WSOLA time-stretch: changes speed, keeps the pitch of the voice */
 function stretch(buf, rate){
@@ -910,6 +947,8 @@ const sceneArrays = () => { if (!Array.isArray(ST.moods)) ST.moods = []; if (!Ar
 function spliceScenes(i, del, add){ const n = lines().length; sceneArrays().forEach(arr => { while (arr.length < n) arr.push(arr === MEDIA ? [] : ''); const removed = arr.splice(i, del, ...Array.from({length:add}, () => arr === MEDIA ? [] : '')); }); }
 
 /* ---------- timing ---------- */
+const kwNorm = t => norm(String(t)).replace(/[^a-z0-9]/g, '');
+const KW_BASE = new Set(['traicao','traida','traido','trair','verdade','segredo','escondido','escondida','sinais','sinal','amor','coracao','whatsapp','gratis','gratuita','gratuito','agora','hoje','nunca','ninguem','sozinha','sozinho','medo','dor','chorar','chorou','felicidade','reconquistar','volta','voltar','energia','especialista','consulta','descobrir','descubra','dinheiro','dividas','divida','renda','saude','cansaco','ansiedade','paz','clareza','urgente','ultima','ultimas','vagas','cuidado','perigo','mentira','enganada','destino','abaixo','botao','link','felicidade','paixao','casamento','separacao','ex']);
 function build(){
   const L = lines();
   const words = [];
@@ -1001,6 +1040,9 @@ function build(){
   flush();
   chunks.forEach(c => { c.start = words[c.idx[0]].start; c.end = words[c.idx[c.idx.length-1]].end; });
   chunks.forEach((c,k) => { const nx = chunks[k+1]; c.until = nx && nx.start - c.end < 1.0 ? nx.start : Math.min(c.end + 0.9, nx ? nx.start : Infinity); });
+  // keywords: strong words get their own color and a small pop
+  const kwSet = new Set([...KW_BASE, ...String(ST.style.kwExtra || '').split(',').map(x => kwNorm(x)).filter(Boolean)]);
+  words.forEach(w => { const k = kwNorm(w.t); w.kw = !!(ST.style.kw && k && (kwSet.has(k) || [...kwSet].some(b => b.length > 5 && k.startsWith(b)))); });
   TM = {words, scenes, shots, chunks, total, lastEnd};
   $('#scriptStats').textContent = `${L.length} cenas · ${words.length} palavras · ~${Math.round(total)} s`;
 }
@@ -1101,6 +1143,8 @@ function layout(items, px){
   return {lines: out, sp};
 }
 function rr(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+function kwCol(){ const s = ST.style; if (s.kwColor && s.kwColor !== 'auto') return s.kwColor; const n = parseInt((s.hi || '#ffd400').slice(1), 16), r = n>>16, g = (n>>8)&255, b = n&255; return (r > 180 && g > 150 && b < 120) ? '#ff4d5e' : '#ffd400'; }
+const kwPop = d => d < 0 || d > 0.32 ? 1 : 1 + 0.2*Math.sin(Math.PI*d/0.32);
 function paintWord(txt, x, y, px, color){
   const s = ST.style;
   if (s.bg === 'stroke'){ ctx.lineWidth = px*0.14; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = px*0.25; ctx.strokeText(txt, x, y); ctx.shadowBlur = 0; }
@@ -1118,7 +1162,7 @@ function drawLine(t){
   L.forEach((ln, li) => {
     let x = W/2 - ln.w/2; const y = y0 + li*lh;
     if (s.bg === 'box'){ ctx.fillStyle = 'rgba(0,0,0,.82)'; rr(ctx, x - px*0.3, y - lh*0.5, ln.w + px*0.6, lh, px*0.18); ctx.fill(); }
-    ln.ws.forEach(o => { const w = TM.words[o.i], nx = TM.words[o.i+1]; const active = t >= w.start && t < (nx && nx.s === w.s ? nx.start : w.end + 0.4); paintWord(o.t, x, y, px, active ? s.hi : s.color); x += o.w + sp; });
+    ln.ws.forEach(o => { const w = TM.words[o.i], nx = TM.words[o.i+1]; const active = t >= w.start && t < (nx && nx.s === w.s ? nx.start : w.end + 0.4); const col = active ? s.hi : (w.kw ? kwCol() : s.color), pp = w.kw ? kwPop(t - w.start) : 1; if (pp !== 1){ ctx.save(); ctx.translate(x + o.w/2, y); ctx.scale(pp, pp); ctx.translate(-(x + o.w/2), -y); } paintWord(o.t, x, y, px, col); if (pp !== 1) ctx.restore(); x += o.w + sp; });
   });
   ctx.restore();
 }
@@ -1151,9 +1195,10 @@ function drawCaption(t){
       const nxt = TM.words[o.i+1];
       const active = s.mode === 'block' && t >= w.start && t < (nxt ? Math.min(nxt.start, w.end+0.6) : w.end+0.6);
       if (txt){
-        if (s.bg === 'stroke'){ ctx.lineWidth = px*0.14; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = px*0.25; ctx.strokeText(txt, x, y); ctx.shadowBlur = 0; }
-        else if (s.bg === 'none'){ ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = px*0.2; }
-        ctx.fillStyle = active ? s.hi : s.color; ctx.fillText(txt, x, y); ctx.shadowBlur = 0;
+        const col = active ? s.hi : (w.kw ? kwCol() : s.color), pp = w.kw ? kwPop(t - w.start) : 1;
+        if (pp !== 1){ ctx.save(); ctx.translate(x + o.w/2, y); ctx.scale(pp, pp); ctx.translate(-(x + o.w/2), -y); }
+        paintWord(txt, x, y, px, col);
+        if (pp !== 1) ctx.restore();
       }
       x += o.w + sp;
     });
@@ -1322,15 +1367,29 @@ function syncVideos(t, playing){
 /* ---------- playback (preview + export share this) ---------- */
 let P = {playing:false, t:0, t0:0, nodes:[], raf:0, onFrame:null, onEnd:null, vidNodes:new Map()};
 function startAudio(from, dest){
-  const a = ac(); const nodes = []; const out = n => { n.connect(a.destination); if (dest) n.connect(dest); };
+  const a = ac(); const nodes = []; const pro = ST.studio !== false; const base = a.currentTime + 0.05;
+  // master bus: a gentle limiter so nothing clips
+  const master = a.createGain(); let bus = master;
+  if (pro){ const lim = a.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 2; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12; master.connect(lim); bus = lim; }
+  bus.connect(a.destination); if (dest) bus.connect(dest); nodes.push({stop(){ try { master.disconnect(); bus.disconnect(); } catch(e){} }});
+  const out = n => n.connect(master);
   if (NARR && from < NARR.buffer.duration){
-    const src = a.createBufferSource(); src.buffer = NARR.buffer; const g = a.createGain(); g.gain.value = ST.narrVol;
-    src.connect(g); out(g); src.start(a.currentTime + 0.05, from); nodes.push(src);
+    const src = a.createBufferSource(); src.buffer = NARR.buffer; const g = a.createGain(); g.gain.value = ST.narrVol * (pro ? (NARR.norm || 1) : 1);
+    if (pro){ const c = a.createDynamicsCompressor(); c.threshold.value = -20; c.knee.value = 8; c.ratio.value = 3; c.attack.value = 0.005; c.release.value = 0.18; src.connect(c); c.connect(g); }
+    else src.connect(g);
+    out(g); src.start(base, from); nodes.push(src);
   }
   if (MUSIC){
-    const src = a.createBufferSource(); src.buffer = MUSIC.buffer; src.loop = true; const g = a.createGain(); g.gain.value = ST.musicVol;
-    if (ST.musicFade){ const endAt = a.currentTime + 0.05 + (TM.total - from); const fs = Math.max(a.currentTime+0.05, endAt - 2.5); g.gain.setValueAtTime(ST.musicVol, fs); g.gain.linearRampToValueAtTime(0.0001, Math.max(fs+0.1, endAt)); }
-    src.connect(g); out(g); src.start(a.currentTime + 0.05, from % MUSIC.buffer.duration); nodes.push(src);
+    const src = a.createBufferSource(); src.buffer = MUSIC.buffer; src.loop = true; const g = a.createGain(); const mv = ST.musicVol; g.gain.setValueAtTime(mv, base);
+    // ducking: the music dips while the voice is speaking
+    if (pro && NARR && NARR.env && (ST.duck ?? 0.35) < 0.99){
+      const {v, hop} = NARR.env, low = mv * (ST.duck ?? 0.35); let i = 0, cur = null;
+      const runs = []; while (i < v.length){ if (v[i]){ let j = i; while (j < v.length && (v[j] || (j+15 < v.length && v.slice(j, j+15).some(Boolean)))) j++; runs.push([i*hop, j*hop]); i = j; } else i++; }
+      runs.forEach(([t0, t1]) => { if (t1 <= from) return; const s0 = base + Math.max(0, t0 - from - 0.12), s1 = base + Math.max(0, t1 - from);
+        g.gain.setTargetAtTime(low, s0, 0.06); g.gain.setTargetAtTime(mv, s1 + 0.1, 0.25); });
+    }
+    if (ST.musicFade){ const endAt = base + (TM.total - from); const fs = Math.max(base, endAt - 2.5); g.gain.cancelScheduledValues(fs); g.gain.setValueAtTime(mv, fs); g.gain.linearRampToValueAtTime(0.0001, Math.max(fs+0.1, endAt)); }
+    src.connect(g); out(g); src.start(base, from % MUSIC.buffer.duration); nodes.push(src);
   }
   if (ST.sfxVol > 0 && ST.sfx) TM.scenes.forEach((s, i) => {
     const key = ST.sfx[i]; const buf = key && SFXBUF[key]; if (!buf) return;
@@ -1365,7 +1424,8 @@ function stop(){
 }
 function setIcon(pl){ $('#playIco').innerHTML = pl ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4.5v15l13-7.5z"/>'; $('#playBtn').setAttribute('aria-label', pl ? 'Pausar prévia' : 'Tocar prévia'); }
 function updTime(){ $('#timeLbl').textContent = fmt(P.t)+' / '+fmt(TM.total); $('#scrub').value = Math.round(P.t/TM.total*1000); }
-function redraw(){ if (!REC && !CLEAN){ const want = Math.round(ST.style.ratio === '45' ? cv.width*5/4 : cv.width*16/9); if (cv.height !== want) setRes(cv.width); } build(); if (P.t > TM.total) P.t = TM.total; if (!P.playing){ syncVideos(P.t,false); draw(P.t); } updTime(); drawWave(); renderChecks(); }
+let easyT; const easySoon = () => { clearTimeout(easyT); easyT = setTimeout(() => { const ae = document.activeElement; if (!(ae && ae.tagName === 'TEXTAREA' && $('#easyBody').contains(ae))) easyRender(); }, 400); };
+function redraw(){ easySoon(); if (!REC && !CLEAN){ const want = Math.round(ST.style.ratio === '45' ? cv.width*5/4 : cv.width*16/9); if (cv.height !== want) setRes(cv.width); } build(); if (P.t > TM.total) P.t = TM.total; if (!P.playing){ syncVideos(P.t,false); draw(P.t); } updTime(); drawWave(); renderChecks(); }
 const seek = t => { if (REC) return; if (P.playing) stop(); P.t = Math.max(0, Math.min(TM.total, t)); syncVideos(P.t,false); draw(P.t); updTime(); };
 
 $('#playBtn').onclick = () => { if (REC) return; P.playing ? stop() : play(); };
@@ -2086,9 +2146,10 @@ function bindStyle(){
   bindSlider('#ovSize','ovSize','#ovSizeOut', v => v+'%', s);
   bindSlider('#ctaY','ctaY','#ctaYOut', v => v+'%', s);
   bindSlider('#fade','fade','#fadeOut', v => v ? num(v,2)+' s' : 'corte seco', s);
+  ['kwColor','kwExtra'].forEach(k => { const el = $('#'+k); el.value = k === 'kwColor' ? kwCol() : (s[k] || ''); el.oninput = () => { s[k] = el.value; save(); clearTimeout(deb); deb = setTimeout(redraw, 250); }; });
   ['color','hi','chev','btnColor','ctaL1','ctaL2'].forEach(k => { const el = $('#'+k); el.value = s[k]; el.oninput = () => { s[k] = el.value; save(); redraw(); if (k==='chev') renderGalleries(); }; });
   $('#font').value = s.font; $('#font').onchange = async e => { s.font = e.target.value; save(); try { await document.fonts.load(fontStr(40)); } catch(err){} redraw(); };
-  ['kenburns','ctaOn','ctaBtn','upper','ovRound','vidSound','sfxVisual'].forEach(k => { const el = $('#'+k); el.checked = s[k]; el.onchange = () => { s[k] = el.checked; save(); redraw(); }; });
+  ['kenburns','ctaOn','ctaBtn','upper','ovRound','vidSound','sfxVisual','kw'].forEach(k => { const el = $('#'+k); el.checked = s[k]; el.onchange = () => { s[k] = el.checked; save(); redraw(); }; });
   bindSeg('#modeSeg','mode'); bindSeg('#ratioSeg','ratio'); bindSeg('#bgSeg','bg'); bindSeg('#animSeg','anim'); bindSeg('#ovSeg','ovPos');
 }
 bindStyle();
@@ -2184,6 +2245,81 @@ $('#coverBtn').onclick = async () => {
   if (blob) saveBlob(blob, 'capa-vsl.jpg', $('#coverHint')); else $('#coverHint').textContent = 'Não consegui gerar a imagem.';
 };
 
+/* ---------- easy mode: one guided path ---------- */
+const EASY = ['Roteiro', 'Voz', 'Fotos', 'Visual', 'Exportar'];
+let EMODE = 'easy', ESTEP = 0;
+try { EMODE = localStorage.getItem('estudio-vsl-mode') || 'easy'; } catch(e){}
+function applyMode(){
+  const easy = EMODE === 'easy';
+  $$('#modeSwitch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === EMODE));
+  $('#easyCard').hidden = !easy; $('nav.steps').hidden = easy;
+  if (easy){ $$('[data-panel]').forEach(p => p.hidden = !(ESTEP === 4 && p.dataset.panel === 'exportar')); easyRender(); }
+  else { const cur = $('nav.steps button[aria-selected=true]') || $('nav.steps button'); cur.click(); }
+}
+$$('#modeSwitch button').forEach(b => b.onclick = () => { EMODE = b.dataset.v; try { localStorage.setItem('estudio-vsl-mode', EMODE); } catch(e){} applyMode(); });
+const bigBtn = (ic, title, sub, fn, main) => { const b = document.createElement('button'); b.className = 'bigbtn' + (main ? ' main' : ''); b.innerHTML = '<span class="ic"></span><span><span class="t"></span><small></small></span>'; b.querySelector('.ic').textContent = ic; b.querySelector('.t').textContent = title; b.querySelector('small').textContent = sub || ''; b.onclick = fn; return b; };
+function easyStatus(){
+  const n = lines().length, withMedia = MEDIA.slice(0, n).filter(a => a && a.length).length, ms = msRead();
+  return [ n ? `${n} cenas` : 'sem roteiro', NARR ? 'com voz' : (MUSIC ? 'só texto e música' : 'sem voz'), `${withMedia}/${n} cenas com foto`, ms ? 'estilo salvo' : 'estilo do app', fmt(TM.total) ];
+}
+function easyRender(){
+  if (EMODE !== 'easy' || $('#easyCard').hidden) return;
+  const st = easyStatus(), dots = $('#easyDots'); dots.innerHTML = '';
+  const done = [lines().length > 0, !!(NARR || MUSIC), st[2].split('/')[0] === String(lines().length) && lines().length > 0, false, !!OUT];
+  EASY.forEach((t, i) => { const b = document.createElement('button'); b.innerHTML = '<i></i>'; b.append(document.createTextNode((i+1) + '. ' + t)); if (i === ESTEP) b.setAttribute('aria-current', 'step'); if (done[i]) b.className = 'done'; b.onclick = () => { ESTEP = i; applyMode(); }; dots.appendChild(b); });
+  const body = $('#easyBody'); body.innerHTML = '';
+  const h = document.createElement('h2'); h.textContent = (ESTEP+1) + '. ' + EASY[ESTEP]; const pill = document.createElement('div'); pill.className = 'status';
+  const addPill = t => { const p = document.createElement('span'); p.className = 'pill'; p.textContent = t; pill.appendChild(p); };
+  body.append(h, pill);
+  const hint = t => { const p = document.createElement('p'); p.className = 'hint'; p.textContent = t; body.appendChild(p); };
+  if (ESTEP === 0){
+    addPill(st[0]); addPill('Gancho: ' + (lines()[0] || '—').slice(0, 48));
+    hint('Escolha um assunto e um roteiro pronto, ou escreva o seu (uma frase por linha).');
+    const cats = document.createElement('div'); cats.className = 'cats';
+    Object.keys(BANK).forEach(c => { const b = document.createElement('button'); b.textContent = c; b.setAttribute('aria-pressed', c === SCR.cat); b.onclick = () => { SCR = {cat: c, i: 0}; scrSave(); renderScr(); easyRender(); }; cats.appendChild(b); });
+    const prev = document.createElement('div'); prev.className = 'scr'; scriptsFor(SCR.cat)[SCR.i].forEach(l => { const p = document.createElement('p'); p.textContent = l; prev.appendChild(p); });
+    const nav = document.createElement('div'); nav.className = 'row';
+    const other = document.createElement('button'); other.className = 'btn grow'; other.textContent = '🔄 Outro texto'; other.onclick = () => { SCR.i++; scrSave(); renderScr(); easyRender(); };
+    const use = document.createElement('button'); use.className = 'btn go grow'; use.textContent = 'Usar este'; use.onclick = () => { $('#scrUse').click(); easyRender(); };
+    nav.append(other, use);
+    const ta = document.createElement('textarea'); ta.value = ST.script; ta.rows = 7; ta.setAttribute('aria-label', 'Seu roteiro'); ta.oninput = () => { ST.script = ta.value; $('#script').value = ta.value; save(); clearTimeout(deb); deb = setTimeout(() => { redraw(); }, 300); };
+    const lab = document.createElement('h3'); lab.textContent = 'Seu roteiro (pode editar)';
+    body.append(cats, prev, nav, lab, ta);
+    if (SAMPLE) body.appendChild(bigBtn('✨', 'Deixar a IA escrever', 'Usa o tema escrito na aba Roteiro do modo completo', () => { $('#aiGen').click(); setTimeout(easyRender, 1500); }));
+  } else if (ESTEP === 1){
+    addPill(NARR ? `voz: ${NARR.name}` : 'sem voz ainda'); if (NARR) addPill(fmt(NARR.buffer.duration));
+    body.appendChild(bigBtn('🎙️', 'Enviar a narração', 'Áudio do Gravador, da ElevenLabs ou do WhatsApp', () => $('#narrBtn').click(), !NARR));
+    body.appendChild(bigBtn('🎬', 'Tirar a voz de um vídeo', 'Escolha um vídeo da galeria', () => $('#narrVidBtn').click()));
+    body.appendChild(bigBtn('🎵', 'Sem voz: só texto e música', 'O app cria uma trilha e deixa a legenda num ritmo calmo', async () => { if (!MUSIC) await useGenMusic(); ST.rate = 2.3; ST.audio.extraPause = Math.max(ST.audio.extraPause, 0.35); save(); redraw(); toast('Pronto: vídeo só com texto e música'); easyRender(); }));
+    hint('Quer voz profissional? Me peça no chat da Claude, por exemplo: "VSL de traição com a voz da Marianne". Eu mando o projeto pronto, com a legenda no tempo exato.');
+    hint('A legenda precisa ter as mesmas palavras que a voz fala.');
+  } else if (ESTEP === 2){
+    addPill(st[2]);
+    body.appendChild(bigBtn('✨', 'Completar fotos automaticamente', 'Escolhe da sua galeria as fotos que combinam com cada cena', async () => { await $('#autoFill').onclick(); easyRender(); }, true));
+    body.appendChild(bigBtn('📷', 'Enviar fotos do celular', 'Elas entram na ordem, nas cenas vazias', () => $('#addMany').click()));
+    body.appendChild(bigBtn('🖼', 'Escolher da Minha galeria', 'Toque nas fotos na ordem das cenas', () => $('#fillLib').click()));
+    body.appendChild(bigBtn('📋', 'Copiar pedido de imagens para o ChatGPT', 'Um prompt por cena, com os mesmos personagens', () => $('#copyAllPrompts').click()));
+    hint('Para trocar uma foto específica ou o enquadramento, use o Modo completo → Cenas.');
+  } else if (ESTEP === 3){
+    addPill(st[3]); addPill(ST.style.ratio === '45' ? 'Feed 4:5' : 'Reels 9:16');
+    if (msRead()) body.appendChild(bigBtn('⭐', 'Aplicar meu estilo padrão', 'Legenda, cores, chamada, música e efeitos do jeito que você salvou', () => $('#myStyleApply').click(), true));
+    body.appendChild(bigBtn('💥', 'Efeitos e movimentos automáticos', 'Som e câmera escolhidos pelo clima de cada cena', () => { snapshot('efeitos e movimentos'); suggestSfx(); suggestMotion(); redraw(); renderScenes(); toast('Efeitos e movimentos escolhidos. Toque ▶ para ver'); }, !msRead()));
+    const fm = document.createElement('div'); fm.className = 'seg'; fm.style.setProperty('--n', 2);
+    [['916','Reels 9:16'],['45','Feed 4:5']].forEach(([v, l]) => { const b = document.createElement('button'); b.textContent = l; b.setAttribute('aria-pressed', ST.style.ratio === v); b.onclick = () => { ST.style.ratio = v; save(); bindStyle(); redraw(); easyRender(); }; fm.appendChild(b); });
+    body.appendChild(fm);
+    const mk = (id, label, key, obj) => { const l = document.createElement('label'); l.className = 'check'; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = obj[key] !== false; c.onchange = () => { obj[key] = c.checked; save(); bindStyle(); bindTop(); redraw(); }; l.append(c, document.createTextNode(' ' + label)); body.appendChild(l); };
+    mk('e1', 'Som de estúdio (voz no volume certo, música abaixa na voz)', 'studio', ST);
+    mk('e2', 'Destacar palavras-chave na legenda', 'kw', ST.style);
+    hint('Para mudar fonte, cores, setas e a chamada do WhatsApp, use o Modo completo → Estilo. Depois salve como seu padrão.');
+  } else {
+    addPill(fmt(TM.total)); addPill(st[2]);
+    hint('Toque em Gerar vídeo e deixe a tela ligada até terminar. Depois toque em Salvar vídeo.');
+  }
+  $('#easyBack').disabled = ESTEP === 0; $('#easyNext').hidden = ESTEP === 4;
+}
+$('#easyBack').onclick = () => { if (ESTEP > 0){ ESTEP--; applyMode(); window.scrollTo({top: 0, behavior: 'smooth'}); } };
+$('#easyNext').onclick = () => { if (ESTEP < 4){ ESTEP++; applyMode(); window.scrollTo({top: 0, behavior: 'smooth'}); } };
+
 /* ---------- projects ---------- */
 function bindTop(){
   bindSlider('#offset','offset','#offOut', v => (v>0?'+':'')+num(v)+' s');
@@ -2192,6 +2328,9 @@ function bindTop(){
   bindSlider('#musicVol','musicVol','#mvOut', v => Math.round(v*100)+'%');
   bindSlider('#sfxVol','sfxVol','#sfxVolOut', v => Math.round(v*100)+'%');
   $('#musicFade').checked = ST.musicFade;
+  bindSlider('#duck','duck','#duckOut', v => v >= 0.99 ? 'não abaixa' : 'abaixa para ' + Math.round(v*100) + '%');
+  $('#studio').checked = ST.studio !== false; $('#duckBox').hidden = ST.studio === false;
+  $('#studio').onchange = e => { ST.studio = e.target.checked; $('#duckBox').hidden = !ST.studio; save(); };
 }
 function loadMetas(){
   METAS = readMetas(); const known = new Set(METAS.map(m => m.id)); const lost = [];
@@ -2266,7 +2405,7 @@ async function openProject(id){
   if (!Array.isArray(ST.sfx)) suggestSfx();
   $('#projTitle').value = m.name; sc.value = ST.script; $('#aiChars').value = imgChars(); $('#imgStyle').value = ST.imgStyle || 'real';
   bindStyle(); bindTop(); narrUI(); musicUI(); ovUI(); $('#safeBtn').setAttribute('aria-pressed', !!ST.safe);
-  $('#home').hidden = true; $('#editor').hidden = false; $('nav.steps button[data-tab=roteiro]').click(); setRes(720);
+  $('#home').hidden = true; $('#editor').hidden = false; $('nav.steps button[data-tab=roteiro]').click(); ESTEP = 0; applyMode(); setRes(720);
   build(); draw(0); updTime(); window.scrollTo(0, 0);
   try { await restore(); } catch(e){}
   if (tok !== OPEN_TOK) return;
