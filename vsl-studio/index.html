@@ -114,7 +114,7 @@ ol.prog li.ok::before{background:var(--go);border-color:var(--go)}
 #home,#editor{display:flex;flex-direction:column;gap:14px}
 .plist{display:flex;flex-direction:column;gap:10px}
 .pcard{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-.pthumb{width:64px;aspect-ratio:9/16;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--bg);padding:0;cursor:pointer;color:var(--mute);font-size:20px;display:grid;place-items:center}
+.pthumb{width:64px;height:114px;aspect-ratio:9/16;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--bg);padding:0;cursor:pointer;color:var(--mute);font-size:20px;display:grid;place-items:center}
 .pthumb img{width:100%;height:100%;object-fit:cover;display:block}
 .pinfo{display:flex;flex-direction:column;gap:6px;min-width:0}
 .pname{background:none;border:0;padding:0;color:var(--fg);text-align:left;cursor:pointer;font:800 16px/1.25 var(--display);text-transform:uppercase;word-break:break-word}
@@ -134,9 +134,11 @@ details[open]>summary::after{content:"–"}
 details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 .sheet{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.62);display:flex;align-items:flex-end;justify-content:center}
 .sheet-in{background:var(--panel);border:1px solid var(--line);border-radius:18px 18px 0 0;width:min(100%,560px);max-height:90vh;display:flex;flex-direction:column;gap:10px;padding:14px max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
-.libgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;overflow-y:auto;min-height:140px;padding:2px}
-.tile{position:relative;border:2px solid transparent;border-radius:10px;overflow:hidden;background:var(--bg);padding:0;cursor:pointer;aspect-ratio:9/16;width:100%}
-.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.libgrid{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:8px;overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-height:140px;padding:2px}
+/* 9:16 tiles via a padding box: Safari does not size grid rows from aspect-ratio on buttons */
+.tile{position:relative;display:block;border:2px solid transparent;border-radius:10px;overflow:hidden;background:var(--panel2);padding:0;margin:0;cursor:pointer;flex:0 0 calc((100% - 16px) / 3);width:calc((100% - 16px) / 3);height:auto;-webkit-appearance:none;appearance:none}
+.tile::before{content:"";display:block;padding-top:177.78%}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .tile .lbl{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.88));color:#fff;font:700 10.5px/1.25 var(--body);padding:16px 5px 5px;text-align:left;word-break:break-word}
 .tile[aria-pressed=true]{border-color:var(--accent)}
 .tile .num{position:absolute;top:4px;right:4px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#fff;font:800 12px var(--body);display:grid;place-items:center;padding:0 5px}
