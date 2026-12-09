@@ -17,6 +17,10 @@ Quando o usuário diz **"faz meus pedidos"**, o Claude, para cada pedido pendent
 3. **Envio** – sobe `narracao.b64.txt` (texto) e cada imagem (PNG/JPEG) como arquivos do app; acrescenta em
    `vslfiles.map[<fileId>]` `{a: <assetId>, t, n, w}` (w = true só para o áudio em base64) e as imagens na
    galeria (`vsllib.items`, etiqueta com o clima e palavras da cena).
+   A narração também vai para o banco, em pedaços de 200.000 caracteres de base64, em
+   `vsl/blobs/<fileId>_<n>` com `{b: "..."}`, e a entrada do mapa ganha `db: <nº de pedaços>`. O app lê
+   esse caminho primeiro: no iPhone o download do arquivo pode ser recusado, e a leitura do banco funciona.
+   O banco tem limite de 100 MB; cada narração de ~30 s ocupa ~0,55 MB.
 4. **Projeto novo** – grava `vsl/projects/<novoId>` com nome `"<projeto> · Pronta"`, `st` com o roteiro,
    `files.narr`, `files.scenes` (uma imagem por cena, ou vazio se img = galeria), `wordTimes`
    (`sig = "<fileId>|0|0|false|0.4|1|0|<nº de cenas>"`), áudio sem ajustes, e o estilo padrão do usuário

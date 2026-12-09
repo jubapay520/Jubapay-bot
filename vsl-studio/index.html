@@ -2779,17 +2779,21 @@ async function fileUsable(r){
 async function getFile(id){
   const r = await DB.get(id);
   if (r && (FILE_OK.has(id) || await fileUsable(r))){ FILE_OK.add(id); return r; }
-  const e = FILEMAP[id]; if (!e || !e.a) return null;
-  try {
-    const resp = await fetch('/_blob/' + e.a, {credentials: 'include'});
-    if (resp.ok){
-      let blob;
-      if (e.w){ const b64 = (await resp.text()).trim(); const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i); blob = new Blob([u8], {type: e.t || 'application/octet-stream'}); }
-      else { const b = await resp.blob(); blob = new Blob([b], {type: e.t || b.type}); }
-      const rec = {blob, type: e.t || blob.type, name: e.n || 'arquivo'};
-      if (await fileUsable(rec)){ await DB.put(id, rec); FILE_OK.add(id); return rec; }
-    }
-  } catch(err){}
+  const e = FILEMAP[id]; if (!e || (!e.a && !e.db)) return null;
+  const fromB64 = b64 => { const bin = atob(b64.trim()); const u8 = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], {type: e.t || 'application/octet-stream'}); };
+  const keep = async blob => { const rec = {blob, type: e.t || blob.type, name: e.n || 'arquivo'}; if (await fileUsable(rec)){ await DB.put(id, rec); FILE_OK.add(id); return rec; } return null; };
+  // 1) small files (like a narration) can also live in the cloud database, in pieces: no file download needed
+  if (e.db && CLOUD && CLOUD.base){
+    try { const parts = []; for (let k = 0; k < e.db; k++){ const d = await CLOUD.base.collection('blobs').doc(id + '_' + k).get(); if (!d.exists) throw 0; parts.push((d.data() || {}).b || ''); } const r = await keep(fromB64(parts.join(''))); if (r) return r; } catch(err){}
+  }
+  // 2) the stored file, asked for in each way a browser may require
+  if (e.a) for (const opt of [{}, {credentials: 'include'}, {credentials: 'omit'}]){
+    try {
+      const resp = await fetch('/_blob/' + e.a, opt); if (!resp.ok) continue;
+      const blob = e.w ? fromB64(await resp.text()) : (b => new Blob([b], {type: e.t || b.type}))(await resp.blob());
+      const r = await keep(blob); if (r) return r;
+    } catch(err){}
+  }
   if (!e.w && (e.t || '').startsWith('image')){
     try {
       const im = new Image(); im.src = '/_blob/' + e.a; await im.decode();
@@ -2813,7 +2817,7 @@ async function restore(){
     MEDIA = await Promise.all(F.scenes.map(async ids => (await Promise.all((ids||[]).map(async id => { const r = await getFile(id); return r ? makeMedia(r.blob, r.type, r.name, id) : null; }))).filter(Boolean)));
     any = true;
   }
-  if (F.narr){ const r = await getFile(F.narr); if (r) await setNarration(r.blob, r.name, F.narr, false); any = true; }
+  if (F.narr){ const r = await getFile(F.narr); if (r) await setNarration(r.blob, r.name, F.narr, false); else { $('#narrInfo').textContent = '⚠ Não consegui baixar a narração da nuvem. Feche e abra o app de novo; se continuar, avise o Claude.'; $('#narrInfo').className = 'pill warn'; } any = true; }
   if (F.music){ const r = await getFile(F.music); if (r) await setMusic(r.blob, r.name, F.music); }
   else if (ST.genMusic){ try { MUSIC = {buffer: await genMusic(), name:'Trilha emocional (gerada)', id:null}; musicUI(); } catch(e){} }
   if (F.ov){ const r = await getFile(F.ov); if (r) await setOverlay(r.blob, F.ov); }
