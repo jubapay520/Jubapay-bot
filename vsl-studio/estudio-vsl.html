@@ -182,6 +182,7 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     <button class="btn primary wide" id="createBtn">Criar e começar a editar</button>
   </div>
   <button class="btn wide" id="homeLib">🖼 Minha galeria de fotos</button>
+  <p class="hint" id="reqHome" hidden></p>
   <h2>Seus projetos</h2>
   <p class="hint" id="cloudState">Verificando a nuvem…</p>
   <div class="plist" id="projList"></div>
@@ -264,6 +265,13 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     </div>
     <button class="btn" id="scrAI" hidden>✨ Criar mais 5 com IA neste assunto</button>
     <p class="hint" id="scrNote"></p>
+  </section>
+
+  <!-- 1 ROTEIRO: pedir VSL pronta -->
+  <section class="card auto" data-panel="roteiro">
+    <h2>🤖 Pedir VSL pronta ao Claude</h2>
+    <p class="hint">Escolha a voz e as imagens. O Claude gera a narração na ElevenLabs (com a legenda no tempo exato) e as imagens de cada cena, e devolve um projeto novo pronto aqui no app.</p>
+    <button class="btn primary wide" id="reqOpen">Fazer pedido com este roteiro</button>
   </section>
 
   <!-- 1 ROTEIRO: versões de gancho -->
@@ -567,6 +575,24 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     </div>
   </section>
  </div>
+</div>
+<div class="sheet" id="reqSheet" hidden role="dialog" aria-modal="true" aria-label="Pedir VSL pronta">
+  <div class="sheet-in" style="overflow-y:auto">
+    <div class="row"><h2 class="grow">🤖 Pedir VSL pronta</h2><button class="btn small" id="reqClose">Fechar</button></div>
+    <p class="hint">Roteiro deste projeto: <b id="reqScript"></b></p>
+    <h3>Voz</h3>
+    <div class="seg" id="reqVoice" style="--n:2"><button data-v="f">Feminina</button><button data-v="m">Masculina</button></div>
+    <h3>Tom</h3>
+    <div class="seg" id="reqTone" style="--n:2"><button data-v="emo">Com emoção</button><button data-v="neutro">Neutra</button></div>
+    <h3>Imagens</h3>
+    <div class="seg" id="reqImg" style="--n:2"><button data-v="ia">Gerar com IA</button><button data-v="galeria">Da minha galeria</button></div>
+    <label class="f" id="reqCharsBox">Personagens (os mesmos em todas as imagens)<input type="text" id="reqChars"></label>
+    <p class="hint" id="reqCost"></p>
+    <button class="btn go wide" id="reqSend">Fazer pedido</button>
+    <p class="hint" id="reqMsg"></p>
+    <h3>Meus pedidos</h3>
+    <div class="list" id="reqList"></div>
+  </div>
 </div>
 <div class="sheet" id="libSheet" hidden role="dialog" aria-modal="true" aria-label="Minha galeria">
   <div class="sheet-in">
@@ -2287,6 +2313,7 @@ function easyRender(){
     body.append(cats, prev, nav, lab, ta);
     if (SAMPLE) body.appendChild(bigBtn('✨', 'Deixar a IA escrever', 'Usa o tema escrito na aba Roteiro do modo completo', () => { $('#aiGen').click(); setTimeout(easyRender, 1500); }));
   } else if (ESTEP === 1){
+    body.appendChild(bigBtn('🤖', 'Pedir VSL pronta ao Claude', 'Voz feminina ou masculina, com ou sem emoção, e imagens geradas para cada cena', () => openReq(), true));
     addPill(NARR ? `voz: ${NARR.name}` : 'sem voz ainda'); if (NARR) addPill(fmt(NARR.buffer.duration));
     body.appendChild(bigBtn('🎙️', 'Enviar a narração', 'Áudio do Gravador, da ElevenLabs ou do WhatsApp', () => $('#narrBtn').click(), !NARR));
     body.appendChild(bigBtn('🎬', 'Tirar a voz de um vídeo', 'Escolha um vídeo da galeria', () => $('#narrVidBtn').click()));
@@ -2625,6 +2652,46 @@ $('#autoFill').onclick = async () => {
 };
 $('#homeLib').onclick = () => openLib({mode: 'manage', fromHome: true});
 
+/* ---------- ask Claude for a ready VSL (voice + images); Claude fulfils it from the chat ---------- */
+let REQ = {voice: 'f', tone: 'emo', img: 'ia'};
+try { REQ = {...REQ, ...JSON.parse(localStorage.getItem('estudio-vsl-req') || '{}')}; } catch(e){}
+const reqCol = () => CLOUD && CLOUD.base ? CLOUD.base.collection('pedidos') : null;
+async function reqFetch(){ const c = reqCol(); if (!c) return []; try { const sn = await c.get(); return sn.docs.map(d => ({id: d.id, ...(d.data() || {})})).sort((a, b) => (b.created || 0) - (a.created || 0)); } catch(e){ return []; } }
+function reqSegs(){
+  [['#reqVoice','voice'],['#reqTone','tone'],['#reqImg','img']].forEach(([id, k]) => $$(id + ' button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === REQ[k]); b.onclick = () => { REQ[k] = b.dataset.v; try { localStorage.setItem('estudio-vsl-req', JSON.stringify(REQ)); } catch(e){} reqSegs(); }; }));
+  const n = lines().length, chars = ST.script.length;
+  $('#reqCharsBox').hidden = REQ.img !== 'ia';
+  $('#reqCost').textContent = REQ.img === 'ia' ? `Custo aproximado na ElevenLabs: ${(chars + n*190).toLocaleString('pt-BR')} créditos (voz ~${chars} + ${n} imagens × ~190).` : `Custo aproximado na ElevenLabs: ${chars.toLocaleString('pt-BR')} créditos (só a voz). As fotos vêm da sua galeria.`;
+}
+async function reqRenderList(){
+  const box = $('#reqList'); box.innerHTML = '<p class="hint">Carregando…</p>'; const L = await reqFetch(); box.innerHTML = '';
+  if (!L.length){ box.innerHTML = '<p class="hint">Nenhum pedido ainda.</p>'; return; }
+  L.slice(0, 8).forEach(r => { const d = document.createElement('div'); d.className = 'pill ' + (r.status === 'pronto' ? 'ok' : r.status === 'erro' ? 'warn' : ''); d.style.cssText = 'display:block;white-space:normal;padding:8px 10px';
+    d.textContent = `${r.status === 'pronto' ? '✓ Pronto' : r.status === 'erro' ? '! Problema' : '⏳ Pendente'} · ${r.projectName || 'projeto'} · ${r.voice === 'm' ? 'masculina' : 'feminina'}, ${r.tone === 'neutro' ? 'neutra' : 'com emoção'}, ${r.img === 'ia' ? 'imagens IA' : 'galeria'}${r.note ? ' · ' + r.note : ''}`; box.appendChild(d); });
+}
+function openReq(){
+  if (!CUR) return;
+  const L = lines(); $('#reqScript').textContent = L.length ? `${L.length} cenas, começa com "${L[0].slice(0, 60)}"` : 'vazio. Escreva o roteiro primeiro.';
+  $('#reqChars').value = imgChars(); $('#reqMsg').textContent = CLOUD ? '' : 'Para fazer pedidos, abra o app com a sua conta Claude conectada (a nuvem precisa estar ativa).';
+  $('#reqSend').disabled = !CLOUD || !L.length; reqSegs(); $('#reqSheet').hidden = false; reqRenderList();
+}
+$('#reqOpen').onclick = openReq;
+$('#reqClose').onclick = () => $('#reqSheet').hidden = true;
+$('#reqSheet').onclick = e => { if (e.target === $('#reqSheet')) $('#reqSheet').hidden = true; };
+$('#reqChars').oninput = e => { ST.imgChars = e.target.value; save(); };
+$('#reqSend').onclick = async () => {
+  const c = reqCol(); if (!c || !CUR) return; const btn = $('#reqSend'); btn.disabled = true;
+  try {
+    save(); await cloudPush(CUR);
+    const m = readMetas().find(x => x.id === CUR) || {};
+    await c.add({projectId: CUR, projectName: m.name || 'Projeto', script: ST.script, voice: REQ.voice, tone: REQ.tone, img: REQ.img, chars: imgChars(), imgStyle: ST.imgStyle || 'real', status: 'pendente', created: Date.now()});
+    $('#reqMsg').innerHTML = '<b>Pedido feito!</b> Agora escreva <b>"faz meus pedidos"</b> no chat da Claude. Quando ficar pronto, aparece um projeto novo na tela inicial.';
+    reqRenderList(); reqHomeLine();
+  } catch(e){ $('#reqMsg').textContent = 'Não consegui salvar o pedido. Tente de novo.'; }
+  btn.disabled = false;
+};
+async function reqHomeLine(){ const L = await reqFetch(); const p = L.filter(r => r.status === 'pendente').length, ok = L.filter(r => r.status === 'pronto' && !r.seen).length; const el = $('#reqHome'); el.hidden = !(p || ok); el.textContent = `🤖 Pedidos ao Claude: ${p} pendente(s)${ok ? `, ${ok} pronto(s): veja na lista abaixo` : ''}.`; }
+
 /* ---------- cloud: projects and files kept in the person's Claude account ---------- */
 let CLOUD = null, FILEMAP = {}, cloudReady = null, cloudChecked = false;
 const FMKEY = 'estudio-vsl-filemap';
@@ -2641,7 +2708,7 @@ async function initCloud(){
     const [db, user, assets] = await Promise.all([window.claude.use('db'), window.claude.use('user'), window.claude.use('assets')]);
     if (!db || !user) return; const uidv = await user.id(); if (!uidv) return;
     const base = db.doc('data/users/' + uidv + '/vsl');
-    CLOUD = {db, assets, col: base.collection('projects'), files: db.doc('data/users/' + uidv + '/vslfiles'), lib: db.doc('data/users/' + uidv + '/vsllib'), style: db.doc('data/users/' + uidv + '/vslstyle')};
+    CLOUD = {db, assets, base, col: base.collection('projects'), files: db.doc('data/users/' + uidv + '/vslfiles'), lib: db.doc('data/users/' + uidv + '/vsllib'), style: db.doc('data/users/' + uidv + '/vslstyle')};
     try { const g = await CLOUD.style.get(); const c = g.exists ? g.data() : null; const l = msRead(); if (c && (!l || (c.updated || 0) > (l.updated || 0))){ lsSet(MSKEY, JSON.stringify(c)); msUI(); } else if (l && (!c || (l.updated || 0) > (c.updated || 0))) CLOUD.style.set(l).catch(() => {}); } catch(e){}
     try { const g = await CLOUD.lib.get(); if (g.exists){ const c = g.data() || {}; const L = libRead(); const removed = [...new Set([...(L.removed||[]), ...((c.removed)||[])])]; const map = new Map(); [...(c.items||[]), ...L.items].forEach(x => map.set(x.id, x)); lsSet(LKEY, JSON.stringify({items: [...map.values()].filter(x => !removed.includes(x.id)), removed})); } } catch(e){}
     try { const f = await CLOUD.files.get(); if (f.exists){ const mp = (f.data() || {}).map || {}; FILEMAP = {...mp, ...FILEMAP}; lsSet(FMKEY, JSON.stringify(FILEMAP)); } } catch(e){}
@@ -2758,7 +2825,7 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 cloudReady = initCloud().then(async () => {
   cloudChecked = true; cloudStateUI();
   const n = await cloudPull(); if (n && !$('#home').hidden){ renderHome(); toast(n === 1 ? '1 projeto trazido da nuvem' : n + ' projetos trazidos da nuvem'); }
-  await libBackfill(); backupAllFiles(); cloudStateUI();
+  await libBackfill(); backupAllFiles(); cloudStateUI(); reqHomeLine();
 });
 (async () => {
   try { await document.fonts.load('900 40px Montserrat'); await document.fonts.load('700 20px Manrope'); } catch(e){}

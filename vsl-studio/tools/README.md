@@ -1,11 +1,24 @@
 # VSL pronta pelo chat
 
-Fluxo que o Claude usa para entregar uma VSL já narrada dentro do Estúdio VSL:
+O app tem o botão **"Pedir VSL pronta ao Claude"**. Ele grava um pedido na nuvem do usuário:
+`data/users/<id>/vsl/pedidos/<pedidoId>` com `projectId, projectName, script, voice (f|m), tone (emo|neutro),
+img (ia|galeria), chars, imgStyle, status: "pendente", created`.
 
-1. `vsl_pronta.py roteiro.txt VOICE_ID saida/` gera a narração na ElevenLabs com o tempo de cada palavra.
-2. `saida/narracao.b64.txt` é enviado como arquivo do app (áudio fica guardado como texto base64).
-3. No banco do app, na área privada do usuário (`data/users/<id>`):
-   - `vslfiles.map[<fileId>] = {a: <assetId>, t: "audio/mpeg", n: "...mp3", w: true}`
-   - `vsl/projects/<projectId>` com `st` contendo o roteiro, `files.narr = <fileId>` e
-     `wordTimes = {sig: "<fileId>|0|0|false|0.4|1|0|<nº de cenas>", t: [[início, fim], ...]}`.
-4. Ao abrir o app, o projeto aparece na tela inicial com a legenda nos tempos exatos da voz.
+Quando o usuário diz **"faz meus pedidos"**, o Claude, para cada pedido pendente:
+
+1. **Voz** – grava `script` (uma cena por linha) e roda
+   `vsl_pronta.py roteiro.txt <voice> saida/ <tone>`. Vozes: f+emo Marianne, f+neutro Viviane,
+   m+emo Cajó, m+neutro Mateus. Sai `narracao.mp3`, `narracao.b64.txt` e `word_times.json`.
+2. **Imagens (img = ia)** – para cada cena, cria o nó com `creative_generate_image` (estimate_only, modelo
+   `gpt-image-2.5-sunburst`), muda `aspect_ratio` para `9:16` com `creative_update_node`, roda com
+   `creative_run_flow_nodes` (1 variação), espera e baixa o `master_url` (link assinado completo; o host
+   `elevenlabsusercontent.com` precisa estar liberado). Prompt: estilo + frase da cena + personagens + "sem texto".
+   ~190 créditos por imagem.
+3. **Envio** – sobe `narracao.b64.txt` (texto) e cada imagem (PNG/JPEG) como arquivos do app; acrescenta em
+   `vslfiles.map[<fileId>]` `{a: <assetId>, t, n, w}` (w = true só para o áudio em base64) e as imagens na
+   galeria (`vsllib.items`, etiqueta com o clima e palavras da cena).
+4. **Projeto novo** – grava `vsl/projects/<novoId>` com nome `"<projeto> · Pronta"`, `st` com o roteiro,
+   `files.narr`, `files.scenes` (uma imagem por cena, ou vazio se img = galeria), `wordTimes`
+   (`sig = "<fileId>|0|0|false|0.4|1|0|<nº de cenas>"`), áudio sem ajustes, e o estilo padrão do usuário
+   (`vslstyle`) se existir. Não altera o projeto original.
+5. **Status** – atualiza o pedido para `status: "pronto"` (ou `"erro"` com `note`).
