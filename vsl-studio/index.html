@@ -168,6 +168,11 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 .bigbtn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .bigbtn.main small{color:rgba(255,255,255,.85)}
 .status{display:flex;gap:6px;flex-wrap:wrap}
+.audlist{display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:120px;flex:1 1 auto}
+.aud{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.aud .play{width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:16px;cursor:pointer}
+.aud .nm{font:800 14px var(--body);word-break:break-word;background:none;border:0;color:var(--fg);text-align:left;padding:0;cursor:pointer}
+.aud .mt{color:var(--mute);font-size:12px;margin:2px 0 6px}
 .toast{position:fixed;z-index:40;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--fg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
 </style>
@@ -366,6 +371,7 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 
   <!-- 3 ÁUDIO -->
   <section class="card" data-panel="audio" hidden>
+    <button class="btn wide" id="audOpen">🎧 Meus áudios (todos que você já usou)</button>
     <h2>Narração</h2>
     <p class="hint">Use um áudio de qualquer lugar: gravação do celular, voz de IA, áudio salvo do WhatsApp, ou um <b>vídeo da galeria</b> (o som é tirado dele). O app encaixa cada palavra da legenda na fala.</p>
     <div class="row">
@@ -578,6 +584,16 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
     </div>
   </section>
  </div>
+</div>
+<div class="sheet" id="audSheet" hidden role="dialog" aria-modal="true" aria-label="Meus áudios">
+  <div class="sheet-in">
+    <div class="row"><h2 class="grow">🎧 Meus áudios</h2><button class="btn small" id="audClose">Fechar</button></div>
+    <div class="seg" id="audKind" style="--n:3"><button data-v="all">Todos</button><button data-v="narr">Narrações</button><button data-v="music">Músicas</button></div>
+    <input type="text" id="audSearch" placeholder="Buscar pelo nome…" aria-label="Buscar áudio">
+    <p class="hint">Toque ▶ para ouvir. Use em qualquer projeto. Tocar no nome deixa renomear.</p>
+    <div class="audlist" id="audList"></div>
+    <p class="empty" id="audEmpty" hidden>Nenhum áudio ainda. Toda narração ou música que você usar num projeto aparece aqui.</p>
+  </div>
 </div>
 <div class="sheet" id="reqSheet" hidden role="dialog" aria-modal="true" aria-label="Pedir VSL pronta">
   <div class="sheet-in" style="overflow-y:auto">
@@ -1886,6 +1902,8 @@ async function setNarration(blob, name, id, fresh){
     if (fresh) ST.audio = {...DEFAULT_AUDIO};
     ST.files.narr = id; save();
     processNarr(); narrUI(); if (fresh) P.t = 0; redraw();
+    audAdd(id, 'narr', name, orig.duration);
+    if (ST.wordTimes && ST.wordTimes.sig === narrSig(lines().length)) audPatch(id, {wt: ST.wordTimes.t, wtScript: wordsKey(ST.script)});
   } catch(e){ NARR = null; $('#narrInfo').textContent = 'Não consegui ler esse áudio. Tente m4a, mp3, wav ou um vídeo.'; $('#narrInfo').className='pill warn'; if (fresh) DB.del(id); }
 }
 $('#narrBtn').onclick = () => { ac(); $('#narrFile').click(); };
@@ -1923,7 +1941,7 @@ $('#recBtn').onclick = async () => {
 };
 $('#musicBtn').onclick = () => { ac(); $('#musicFile').click(); };
 async function setMusic(blob, name, id){
-  try { MUSIC = {buffer: await decodeBlob(blob), name, id}; ST.files.music = id; ST.genMusic = false; save(); $('#musicInfo').textContent = name; $('#musicInfo').className='pill ok'; $('#musicClear').hidden=false; }
+  try { MUSIC = {buffer: await decodeBlob(blob), name, id}; ST.files.music = id; ST.genMusic = false; save(); audAdd(id, 'music', name, MUSIC.buffer.duration); $('#musicInfo').textContent = name; $('#musicInfo').className='pill ok'; $('#musicClear').hidden=false; }
   catch(err){ $('#musicInfo').textContent = 'Não consegui ler essa música'; $('#musicInfo').className='pill warn'; }
   renderChecks();
 }
@@ -2319,6 +2337,7 @@ function easyRender(){
     body.appendChild(bigBtn('🤖', 'Pedir VSL pronta ao Claude', 'Voz feminina ou masculina, com ou sem emoção, e imagens geradas para cada cena', () => openReq(), true));
     addPill(NARR ? `voz: ${NARR.name}` : 'sem voz ainda'); if (NARR) addPill(fmt(NARR.buffer.duration));
     body.appendChild(bigBtn('🎙️', 'Enviar a narração', 'Áudio do Gravador, da ElevenLabs ou do WhatsApp', () => $('#narrBtn').click(), !NARR));
+    body.appendChild(bigBtn('🎧', 'Usar um áudio que já usei', 'Narrações e músicas de outros projetos', () => openAud('narr')));
     body.appendChild(bigBtn('🎬', 'Tirar a voz de um vídeo', 'Escolha um vídeo da galeria', () => $('#narrVidBtn').click()));
     body.appendChild(bigBtn('🎵', 'Sem voz: só texto e música', 'O app cria uma trilha e deixa a legenda num ritmo calmo', async () => { if (!MUSIC) await useGenMusic(); ST.rate = 2.3; ST.audio.extraPause = Math.max(ST.audio.extraPause, 0.35); save(); redraw(); toast('Pronto: vídeo só com texto e música'); easyRender(); }));
     hint('Quer voz profissional? Me peça no chat da Claude, por exemplo: "VSL de traição com a voz da Marianne". Eu mando o projeto pronto, com a legenda no tempo exato.');
@@ -2465,6 +2484,7 @@ async function gc(){
       (F.scenes||[]).forEach(a => (a||[]).forEach(id => keep.add(id))); ['narr','music','ov'].forEach(k => F[k] && keep.add(F[k])); (F.sfx||[]).forEach(x => keep.add(x.id));
     }
     libRead().items.forEach(x => { keep.add(x.id); keep.add('th:' + x.id); });
+    audRead().items.forEach(x => keep.add(x.id));
     const ks = await DB.keys(); (ks||[]).forEach(k => { if (!keep.has(k)) DB.del(k); });
   } catch(e){}
 }
@@ -2655,6 +2675,70 @@ $('#autoFill').onclick = async () => {
 };
 $('#homeLib').onclick = () => openLib({mode: 'manage', fromHome: true});
 
+/* ---------- my audios: every narration and music used, reusable in any project ---------- */
+const AKEY = 'estudio-vsl-audios';
+const audRead = () => { try { const v = JSON.parse(lsGet(AKEY) || '{}') || {}; return {items: Array.isArray(v.items) ? v.items : [], removed: Array.isArray(v.removed) ? v.removed : []}; } catch(e){ return {items: [], removed: []}; } };
+let audT;
+function audWrite(fn){ const L = audRead(); fn(L); lsSet(AKEY, JSON.stringify(L)); clearTimeout(audT); audT = setTimeout(() => { if (CLOUD && CLOUD.aud) CLOUD.aud.set(audRead()).catch(() => {}); }, 1500); return L; }
+function audAdd(id, kind, name, dur){ if (!id) return; audWrite(L => { if (L.removed.includes(id)) return; const it = L.items.find(x => x.id === id); if (it){ if (!it.dur && dur) it.dur = Math.round(dur*10)/10; return; } L.items.push({id, kind, name: name || (kind === 'music' ? 'música' : 'narração'), dur: dur ? Math.round(dur*10)/10 : 0, added: Date.now()}); }); }
+function audPatch(id, patch){ audWrite(L => { const it = L.items.find(x => x.id === id); if (it) Object.assign(it, patch); }); }
+const wordsKey = t => norm(String(t)).split(/\s+/).filter(Boolean).join(' ');
+function audBackfill(){
+  const have = new Set([...audRead().items.map(x => x.id), ...audRead().removed]);
+  readMetas().forEach(m => { let st; try { st = JSON.parse(lsGet(pkey(m.id)) || 'null'); } catch(e){} if (!st || !st.files) return;
+    if (st.files.narr && !have.has(st.files.narr)){ const e = FILEMAP[st.files.narr]; audAdd(st.files.narr, 'narr', (e && e.n) || ('narração · ' + m.name), 0); have.add(st.files.narr);
+      if (st.wordTimes && Array.isArray(st.wordTimes.t) && String(st.wordTimes.sig || '').startsWith(st.files.narr + '|')) audPatch(st.files.narr, {wt: st.wordTimes.t, wtScript: wordsKey(st.script || '')}); }
+    if (st.files.music && !have.has(st.files.music)){ const e = FILEMAP[st.files.music]; audAdd(st.files.music, 'music', (e && e.n) || 'música', 0); have.add(st.files.music); }
+  });
+}
+let AUDKIND = 'all', AUDPLAY = null;
+function audStop(){ if (AUDPLAY){ try { AUDPLAY.a.pause(); URL.revokeObjectURL(AUDPLAY.u); } catch(e){} AUDPLAY = null; } }
+function openAud(kind){ AUDKIND = kind || 'all'; $('#audSearch').value = ''; $('#audSheet').hidden = false; renderAud(); }
+$('#audOpen').onclick = () => openAud('all');
+$('#audClose').onclick = () => { audStop(); $('#audSheet').hidden = true; };
+$('#audSheet').onclick = e => { if (e.target === $('#audSheet')){ audStop(); $('#audSheet').hidden = true; } };
+$('#audSearch').oninput = () => renderAud();
+function renderAud(){
+  $$('#audKind button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === AUDKIND); b.onclick = () => { AUDKIND = b.dataset.v; renderAud(); }; });
+  const q = norm($('#audSearch').value.trim());
+  const all = audRead().items.slice().sort((a, b) => b.added - a.added);
+  const items = all.filter(x => (AUDKIND === 'all' || x.kind === AUDKIND) && (!q || norm(x.name).includes(q)));
+  $('#audEmpty').hidden = !!all.length; const box = $('#audList'); box.innerHTML = '';
+  items.forEach(x => {
+    const row = document.createElement('div'); row.className = 'aud';
+    const pl = document.createElement('button'); pl.className = 'play'; pl.textContent = AUDPLAY && AUDPLAY.id === x.id ? '■' : '▶'; pl.setAttribute('aria-label', 'Ouvir ' + x.name);
+    pl.onclick = async () => {
+      if (AUDPLAY && AUDPLAY.id === x.id){ audStop(); renderAud(); return; }
+      audStop(); pl.textContent = '…'; const r = await getFile(x.id);
+      if (!r){ toast('Não consegui abrir esse áudio'); renderAud(); return; }
+      const u = URL.createObjectURL(r.blob), a = new Audio(u); AUDPLAY = {id: x.id, a, u}; a.onended = () => { audStop(); renderAud(); };
+      a.play().catch(() => { audStop(); toast('Não consegui tocar esse áudio'); }); renderAud();
+    };
+    const info = document.createElement('div');
+    const nm = document.createElement('button'); nm.className = 'nm'; nm.textContent = x.name;
+    nm.onclick = () => { const inp = document.createElement('input'); inp.type = 'text'; inp.value = x.name; inp.maxLength = 60; nm.replaceWith(inp); inp.focus(); inp.select(); const done = () => { const v = inp.value.trim(); if (v) audPatch(x.id, {name: v}); renderAud(); }; inp.onblur = done; inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); }; };
+    const mt = document.createElement('div'); mt.className = 'mt';
+    const d = new Date(x.added); mt.textContent = [x.kind === 'music' ? 'música' : 'narração', x.dur ? fmt(x.dur) : '', x.wt ? 'com legenda exata' : '', String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0')].filter(Boolean).join(' · ');
+    const acts = document.createElement('div'); acts.className = 'row';
+    const mk = (t, cls, fn) => { const b = document.createElement('button'); b.className = 'btn small ' + cls; b.textContent = t; b.onclick = fn; acts.appendChild(b); };
+    if (CUR){
+      mk('Usar como narração', x.kind === 'narr' ? 'primary' : '', async () => {
+        const r = await getFile(x.id); if (!r){ toast('Não consegui abrir esse áudio'); return; }
+        audStop(); $('#audSheet').hidden = true; snapshot('trocar narração'); ST.anchors = null; ST.wordTimes = null;
+        await setNarration(r.blob, x.name, x.id, true);
+        if (x.wt && x.wtScript === wordsKey(ST.script) && x.wt.length === TM.words.length){ ST.wordTimes = {sig: narrSig(lines().length), t: x.wt}; save(); narrUI(); redraw(); toast('Narração aplicada com a legenda exata'); }
+        else toast(x.wt ? 'Narração aplicada. O roteiro é diferente do original, então a legenda foi encaixada pela voz' : 'Narração aplicada');
+      });
+      mk('Usar como música', x.kind === 'music' ? 'primary' : '', async () => {
+        const r = await getFile(x.id); if (!r){ toast('Não consegui abrir esse áudio'); return; }
+        audStop(); $('#audSheet').hidden = true; snapshot('trocar música'); await setMusic(r.blob, x.name, x.id); toast('Música aplicada');
+      });
+    }
+    let armed = 0; mk('Tirar da lista', 'danger', e => { const b = e.target; if (Date.now() - armed > 4000){ armed = Date.now(); b.textContent = 'Toque de novo'; return; } audWrite(L => { L.items = L.items.filter(i => i.id !== x.id); if (!L.removed.includes(x.id)) L.removed.push(x.id); }); renderAud(); toast('Tirado da lista (os projetos que usam continuam iguais)'); });
+    info.append(nm, mt, acts); row.append(pl, info); box.appendChild(row);
+  });
+}
+
 /* ---------- ask Claude for a ready VSL (voice + images); Claude fulfils it from the chat ---------- */
 let REQ = {voice: 'f', tone: 'emo', img: 'ia'};
 try { REQ = {...REQ, ...JSON.parse(localStorage.getItem('estudio-vsl-req') || '{}')}; } catch(e){}
@@ -2713,6 +2797,8 @@ async function initCloud(){
     const base = db.doc('data/users/' + uidv + '/vsl');
     CLOUD = {db, assets, base, col: base.collection('projects'), files: db.doc('data/users/' + uidv + '/vslfiles'), lib: db.doc('data/users/' + uidv + '/vsllib'), style: db.doc('data/users/' + uidv + '/vslstyle')};
     try { const g = await CLOUD.style.get(); const c = g.exists ? g.data() : null; const l = msRead(); if (c && (!l || (c.updated || 0) > (l.updated || 0))){ lsSet(MSKEY, JSON.stringify(c)); msUI(); } else if (l && (!c || (l.updated || 0) > (c.updated || 0))) CLOUD.style.set(l).catch(() => {}); } catch(e){}
+    CLOUD.aud = db.doc('data/users/' + uidv + '/vslaudios');
+    try { const g = await CLOUD.aud.get(); if (g.exists){ const c = g.data() || {}; const L = audRead(); const removed = [...new Set([...(L.removed||[]), ...(c.removed||[])])]; const map = new Map(); [...(c.items||[]), ...L.items].forEach(x => map.set(x.id, {...(map.get(x.id) || {}), ...x})); lsSet(AKEY, JSON.stringify({items: [...map.values()].filter(x => !removed.includes(x.id)), removed})); } } catch(e){}
     try { const g = await CLOUD.lib.get(); if (g.exists){ const c = g.data() || {}; const L = libRead(); const removed = [...new Set([...(L.removed||[]), ...((c.removed)||[])])]; const map = new Map(); [...(c.items||[]), ...L.items].forEach(x => map.set(x.id, x)); lsSet(LKEY, JSON.stringify({items: [...map.values()].filter(x => !removed.includes(x.id)), removed})); } } catch(e){}
     try { const f = await CLOUD.files.get(); if (f.exists){ const mp = (f.data() || {}).map || {}; FILEMAP = {...mp, ...FILEMAP}; lsSet(FMKEY, JSON.stringify(FILEMAP)); } } catch(e){}
   } catch(e){ CLOUD = null; }
@@ -2808,7 +2894,7 @@ async function getFile(id){
 }
 function backupAllFiles(){
   if (!CLOUD || !CLOUD.assets) return;
-  libRead().items.forEach(x => cloudUpload(x.id));
+  libRead().items.forEach(x => cloudUpload(x.id)); audRead().items.forEach(x => cloudUpload(x.id));
   readMetas().forEach(m => { try { const F = (JSON.parse(lsGet(pkey(m.id)) || '{}').files) || {}; (F.scenes||[]).forEach(a => (a||[]).forEach(cloudUpload)); ['narr','music','ov'].forEach(k => F[k] && cloudUpload(F[k])); (F.sfx||[]).forEach(x => cloudUpload(x.id)); } catch(e){} });
 }
 
@@ -2832,7 +2918,7 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 cloudReady = initCloud().then(async () => {
   cloudChecked = true; cloudStateUI();
   const n = await cloudPull(); if (n && !$('#home').hidden){ renderHome(); toast(n === 1 ? '1 projeto trazido da nuvem' : n + ' projetos trazidos da nuvem'); }
-  await libBackfill(); backupAllFiles(); cloudStateUI(); reqHomeLine();
+  await libBackfill(); audBackfill(); backupAllFiles(); cloudStateUI(); reqHomeLine();
 });
 (async () => {
   try { await document.fonts.load('900 40px Montserrat'); await document.fonts.load('700 20px Manrope'); } catch(e){}
