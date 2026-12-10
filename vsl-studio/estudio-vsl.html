@@ -1172,19 +1172,31 @@ const ease = q => q < 0.5 ? 2*q*q : 1 - Math.pow(-2*q + 2, 2)/2;
 /* ---- kinetic typography: solid colors, big sentence, one animated element per scene ---- */
 const KIN_THEMES = {claro:{bg:'#f1f1ee', fg:'#121212', acc:'#2f6bff', sub:'#8a8a8a', card:'#ffffff', light:true}, escuro:{bg:'#0b0c10', fg:'#ffffff', acc:'#8ab8ff', sub:'#8b8f99', card:'rgba(255,255,255,.09)'}, azul:{bg:'#2f6fe0', fg:'#ffffff', acc:'#ffffff', sub:'#cfe0ff', card:'rgba(255,255,255,.16)'}, vinho:{bg:'#3b0a16', fg:'#fff4f6', acc:'#ff8fa3', sub:'#c98a97', card:'rgba(255,255,255,.1)'}, roxo:{bg:'#1b1030', fg:'#ffffff', acc:'#c9a7ff', sub:'#9c8fb8', card:'rgba(255,255,255,.1)'}};
 const KIN_CYCLE = {misto:['claro','escuro','azul','escuro'], escuro:['escuro'], claro:['claro'], azul:['azul'], vinho:['vinho','escuro'], roxo:['roxo','escuro']};
-const KIN_OPTS = [['auto','Automática'],['none','Só a frase'],['underline','Sublinhado desenhado'],['bars','Gráfico de barras'],['messages','Mensagens chegando'],['sphere','Bola de palavras'],['timeline','Linha do tempo'],['lines','Curvas (antes × depois)'],['heart','Coração batendo']];
+const KIN_OPTS = [['auto','Automática (pela frase)'],['none','Só a frase'],['keyword','Palavra em destaque'],['emoji','Ícone da frase'],['chat','Celular / mensagens'],['checklist','Lista de sinais'],['heart','Coração'],['broken','Coração partido'],['timeline','Linha do tempo'],['lines','Curva (quanto mais…)'],['bars','Gráfico (com %)'],['sphere','Bola de palavras'],['underline','Sublinhado']];
 function kinThemeOf(i, ctaI){ const c = KIN_CYCLE[ST.style.kinTheme] || KIN_CYCLE.misto; let th = KIN_THEMES[c[i % c.length]]; if (i === ctaI && th.light) th = KIN_THEMES.escuro; return th; }
+// each scene gets an illustration that says the same thing as its sentence
+const EMOJI_RULES = [
+  [/traí|traiç|amante|outra mulher|outro homem|infiel/, '💔', 'Traição'], [/segredo|escondid|esconde|oculto/, '🔒', 'Segredo'], [/desconfi|dúvida|duvida/, '🤔', 'Dúvida'],
+  [/intuiç|pressent/, '✨', 'Intuição'], [/chor|lágrima|sofr/, '😢', 'Sofrimento'], [/sozinh|vazio|solidão/, '😔', 'Solidão'], [/medo|receio/, '😨', 'Medo'], [/ciúme/, '😤', 'Ciúme'],
+  [/brig|discut/, '💢', 'Brigas'], [/casament|casar|aliança/, '💍', 'Casamento'], [/dinheiro|dívida|divida|conta|boleto|salário/, '💸', 'Dinheiro'], [/cansaç|energia|disposiç/, '⚡', 'Energia'],
+  [/tempo|dias|hoje|espera|tarde|demora|amanhã/, '⏳', 'Tempo'], [/verdade|descobr|enxergar|clareza|perceb/, '👁️', 'Verdade'], [/ajuda|ajudar|mostrar|caminho/, '🤝', 'Ajuda'],
+  [/paz|calma|tranquil/, '🕊️', 'Paz'], [/volta|voltar|reconquist|de volta/, '💞', 'Volta'], [/amor|coraç|paix|carinho/, '❤️', 'Amor'], [/celular|mensag|whatsapp/, '📱', 'Celular'],
+  [/dor|doença|saúde/, '🩺', 'Saúde'], [/felic|alegr|sorri/, '😊', 'Felicidade']
+];
+let TOPIC = {k: null, v: 'Amor'}; const topicOf = () => { if (TOPIC.k !== ST.script) TOPIC = {k: ST.script, v: guessTopic()}; return TOPIC.v; };
+const NOUN = {afasta:'distância', afastar:'distância', cresce:'crescimento', aumenta:'aumento', sofre:'sofrimento', piora:'problema', demora:'espera', esfria:'frieza', some:'distância', perde:'perda'};
 function kinAuto(i){
   const L = lines(), l = (L[i] || '').toLowerCase(), n = L.length;
   if (ST.style.ctaOn && n > 1 && i === n-1) return 'none';
-  if (/\d/.test(l)) return 'bars';
-  if (/mensag|whatsapp|conversa|respond|chama|fala comigo|celular/.test(l)) return 'messages';
-  if (/segredo|escondid|verdade|sinais|energia|mistério|intuiç/.test(l)) return 'sphere';
-  if (/amor|coraç|paix|relacion|casal|abraç/.test(l)) return 'heart';
-  if (/antes|tempo|hoje|amanhã|dias|semana|mês|meses|ano|cedo|tarde/.test(l)) return 'timeline';
-  if (/mais|cresce|aument|sobe|melhor|piora|demanda/.test(l)) return 'lines';
-  if (i === 0) return 'underline';
-  return ['sphere','underline','heart','timeline','lines'][i % 5];
+  if (/\d+\s*%/.test(l)) return 'bars';
+  if (/não respond|nao respond|visualiz|ignora|sumiu|não liga|não manda/.test(l)) return 'chat';
+  if (/recebe|celular|mensag|whatsapp/.test(l)) return 'chat';
+  if (/sinais|sinal|comportamento/.test(l)) return 'checklist';
+  if (/quanto mais|cada vez mais|cada dia mais/.test(l)) return 'lines';
+  if (/traí|traiç|termin|separ|coração partido|dor/.test(l) && /amor|coraç|relacion|traí/.test(l)) return 'broken';
+  if (/antes|dias|semanas|meses|ano|cedo/.test(l)) return 'timeline';
+  if (EMOJI_RULES.some(r => r[0].test(l))) return 'emoji';
+  return 'keyword';
 }
 const kinElemOf = i => { const v = (ST.kin || [])[i]; return v && v !== 'auto' ? v : kinAuto(i); };
 const clamp01 = v => Math.max(0, Math.min(1, v));
@@ -1202,17 +1214,45 @@ const KIN_EL = {
     if (m){ const val = parseFloat(m[1].replace(',', '.')), shown = val*e; ctx.fillStyle = th.fg; ctx.font = `800 ${W*0.11}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
       ctx.fillText((m[2] ? '+' : '') + (val % 1 ? shown.toFixed(1).replace('.', ',') : Math.round(shown)) + m[2], R.x + R.w, R.y + R.h*0.12); }
     ctx.restore(); },
-  messages(o){ const {lt, R, th} = o; const ch = H*0.062, gap = H*0.014;
-    for (let k=0;k<4;k++){ const ap = clamp01((lt - 0.25 - k*0.38)/0.3); if (ap <= 0) break; const y = R.y + k*(ch + gap) - (1 - ap)*ch*0.6;
-      ctx.save(); ctx.globalAlpha = ap; ctx.fillStyle = th.card; if (th.light){ ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = W*0.02; ctx.shadowOffsetY = W*0.006; }
-      rr(ctx, R.x, y, R.w, ch, ch*0.22); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-      drawIcon(ctx, 'phone', R.x + ch*0.55, y + ch/2, ch*0.56);
-      ctx.fillStyle = th.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.font = `800 ${ch*0.28}px Manrope, system-ui, sans-serif`; ctx.fillText('Nova mensagem', R.x + ch*1.05, y + ch*0.43);
-      ctx.fillStyle = th.sub; ctx.font = `600 ${ch*0.24}px Manrope, system-ui, sans-serif`; ctx.fillText(MSGS[(k + o.i) % MSGS.length], R.x + ch*1.05, y + ch*0.76);
-      ctx.textAlign = 'right'; ctx.fillText('agora', R.x + R.w - ch*0.3, y + ch*0.43); ctx.restore(); } },
+  chat(o){ const {lt, R, th, i} = o; const l = (lines()[i] || '').toLowerCase(); const noReply = /não respond|nao respond|visualiz|ignora|sumiu|não liga|não manda/.test(l);
+    const ch = H*0.062, gap = H*0.014; ctx.save(); ctx.textBaseline = 'alphabetic';
+    if (noReply){ // your message, read, no answer
+      const ap = clamp01((lt - 0.2)/0.3), bw = R.w*0.72, bx = R.x + R.w - bw, by = R.y + R.h*0.12;
+      ctx.globalAlpha = ap; ctx.fillStyle = th.acc; rr(ctx, bx, by, bw, ch*1.1, ch*0.3); ctx.fill();
+      ctx.fillStyle = th.light ? '#fff' : th.bg; ctx.font = `700 ${ch*0.32}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.fillText('Oi, tá tudo bem com a gente?', bx + ch*0.35, by + ch*0.68);
+      const ap2 = clamp01((lt - 0.8)/0.3); ctx.globalAlpha = ap2; ctx.fillStyle = th.sub; ctx.font = `700 ${ch*0.26}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'right'; ctx.fillText('Visualizado ✓✓', R.x + R.w, by + ch*1.55);
+      const tp = lt - 1.3; if (tp > 0){ const on = Math.floor(tp/1.1) % 2 === 0; ctx.globalAlpha = on ? 1 : 0.25; ctx.fillStyle = th.card; rr(ctx, R.x, by + ch*2.1, ch*1.5, ch*0.8, ch*0.4); ctx.fill(); ctx.fillStyle = th.sub; [0,1,2].forEach(k => { ctx.beginPath(); ctx.arc(R.x + ch*(0.42 + k*0.33), by + ch*2.5, ch*0.08*(1 + 0.4*Math.sin(tp*8 - k)), 0, 7); ctx.fill(); }); }
+      const ap3 = clamp01((lt - 2.2)/0.4); if (ap3 > 0){ ctx.globalAlpha = ap3; ctx.fillStyle = th.sub; ctx.font = `800 ${ch*0.3}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('… e nenhuma resposta', W/2, by + ch*3.6); }
+    } else { // his phone lighting up
+      const txts = ['Oi, sumido 😏', 'Posso te ligar agora?', 'Apaga essa conversa…', 'Saudade de ontem'];
+      for (let k=0;k<4;k++){ const ap = clamp01((lt - 0.25 - k*0.4)/0.3); if (ap <= 0) break; const y = R.y + k*(ch + gap) - (1 - ap)*ch*0.6;
+        ctx.globalAlpha = ap; ctx.fillStyle = th.card; if (th.light){ ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = W*0.02; ctx.shadowOffsetY = W*0.006; }
+        rr(ctx, R.x, y, R.w, ch, ch*0.22); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; drawIcon(ctx, 'phone', R.x + ch*0.55, y + ch/2, ch*0.56);
+        ctx.fillStyle = th.fg; ctx.textAlign = 'left'; ctx.font = `800 ${ch*0.28}px Manrope, system-ui, sans-serif`; ctx.fillText('❤️ ••••••', R.x + ch*1.05, y + ch*0.43);
+        ctx.fillStyle = th.sub; ctx.font = `600 ${ch*0.25}px Manrope, system-ui, sans-serif`; ctx.fillText(txts[k], R.x + ch*1.05, y + ch*0.77); ctx.textAlign = 'right'; ctx.fillText('agora', R.x + R.w - ch*0.3, y + ch*0.43); }
+    }
+    ctx.restore(); },
+  emoji(o){ const {lt, e, R, th, i} = o; const l = (lines()[i] || '').toLowerCase(); const r = EMOJI_RULES.find(x => x[0].test(l)) || [null, '💭', o.word];
+    const cx = W/2, cy = R.y + R.h*0.42, s = R.w*0.42*(0.6 + 0.4*e)*(1 + 0.03*Math.sin(lt*3));
+    ctx.save(); ctx.globalAlpha = e; ctx.fillStyle = th.card; ctx.beginPath(); ctx.arc(cx, cy, s*0.78, 0, 7); ctx.fill();
+    ctx.font = `${s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(r[1], cx, cy + s*0.04 + Math.sin(lt*2)*s*0.03);
+    const ap = clamp01((lt - 0.5)/0.3); ctx.globalAlpha = ap; ctx.fillStyle = th.acc; ctx.font = `900 ${W*0.075}px Manrope, system-ui, sans-serif`; ctx.fillText(r[2], cx, cy + s*1.05);
+    ctx.restore(); },
+  keyword(o){ const {e, lt, R, th, word} = o; if (!word) return; const cx = W/2, cy = R.y + R.h*0.42; let fs = W*0.17; ctx.save(); ctx.font = `900 ${fs}px Manrope, system-ui, sans-serif`;
+    let tw = ctx.measureText(word).width; if (tw > W*0.86){ fs *= W*0.86/tw; ctx.font = `900 ${fs}px Manrope, system-ui, sans-serif`; tw = ctx.measureText(word).width; }
+    const sc = 0.85 + 0.15*e; ctx.globalAlpha = e; ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = th.acc; ctx.fillText(word, 0, 0); ctx.setTransform(1,0,0,1,0,0);
+    const N = 40, k = Math.floor(N*clamp01((lt - 0.5)/0.6)); if (k > 1){ ctx.globalAlpha = 1; ctx.strokeStyle = th.fg; ctx.lineWidth = W*0.009; ctx.lineCap = 'round'; ctx.beginPath(); for (let q=0;q<=k;q++){ const u = q/N, x = cx - tw/2 + tw*u, y = cy + fs*0.62 + Math.sin(u*Math.PI*2.2)*fs*0.05; q ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
+    ctx.restore(); },
+  checklist(o){ const {lt, R, th} = o; const tp = topicOf(); const items = tp === 'Traição' ? ['Esconde o celular','Mudou a senha','Chega mais tarde','Ficou distante'] : tp === 'Saúde' || tp === 'Doenças' ? ['Cansaço sem motivo','Sono que não descansa','Ansiedade'] : tp === 'Finanças' ? ['Contas atrasadas','Juros que não acabam','Nada sobra no fim do mês'] : ['Menos carinho','Mais brigas','Silêncio em casa','Conversas curtas'];
+    const rowH = H*0.06; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = th.sub; ctx.font = `800 ${W*0.034}px Manrope, system-ui, sans-serif`; ctx.fillText('SINAIS', R.x, R.y + rowH*0.3);
+    items.forEach((t, k) => { const ap = clamp01((lt - 0.3 - k*0.45)/0.25); if (ap <= 0) return; const y = R.y + rowH*(1.2 + k); ctx.globalAlpha = ap;
+      ctx.strokeStyle = th.acc; ctx.lineWidth = W*0.006; rr(ctx, R.x, y - rowH*0.28, rowH*0.56, rowH*0.56, rowH*0.12); ctx.stroke();
+      const cp = clamp01((lt - 0.45 - k*0.45)/0.2); if (cp > 0){ ctx.beginPath(); ctx.moveTo(R.x + rowH*0.12, y); ctx.lineTo(R.x + rowH*0.24, y + rowH*0.13*cp); ctx.lineTo(R.x + rowH*(0.24 + 0.22*cp), y - rowH*0.16*cp); ctx.stroke(); }
+      ctx.fillStyle = th.fg; ctx.font = `700 ${W*0.05}px Manrope, system-ui, sans-serif`; ctx.fillText(t, R.x + rowH*0.8, y); });
+    ctx.restore(); },
   sphere(o){ const {lt, e, R, th, px, word} = o; if (!KIN_EL._pool) KIN_EL._pool = {}; const key = ST.script;
     if (!KIN_EL._pool[key]){ const seen = new Set(); KIN_EL._pool = {[key]: ST.script.split(/\s+/).map(w => w.replace(/[^\p{L}]/gu, '')).filter(w => w.length > 3 && !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())).slice(0, 28).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase())}; }
-    const ws = KIN_EL._pool[key]; const n = Math.max(ws.length, 1), r = R.w*0.4, cx = W/2, cy = R.y + R.h*0.48, a = lt*0.7, tilt = 0.35;
+    const tp = topicOf(); const ws = tp === 'Traição' ? ['Dúvida','Sinais','Mentira','Segredo','Ciúme','Silêncio','Distância','Celular','Senha','Intuição','Medo','Verdade','Desconfiança','Noites','Desculpas','Mensagens'] : tp === 'Finanças' ? ['Contas','Juros','Boletos','Dívidas','Salário','Medo','Cobranças','Aperto','Mês','Plano','Saída','Controle'] : tp === 'Saúde' || tp === 'Doenças' ? ['Cansaço','Dor','Sono','Ansiedade','Energia','Corpo','Rotina','Cuidado','Hábitos','Medo','Exames','Bem-estar'] : ['Saudade','Distância','Silêncio','Carinho','Brigas','Dúvida','Medo','Amor','Sinais','Rotina','Ciúme','Esperança','Coração','Conversa']; const n = Math.max(ws.length, 1), r = R.w*0.4, cx = W/2, cy = R.y + R.h*0.48, a = lt*0.7, tilt = 0.35;
     const pts = ws.map((w, k) => { const yv = 1 - 2*(k + 0.5)/n, rad = Math.sqrt(1 - yv*yv), ph = k*2.39996; let x = Math.cos(ph)*rad, z = Math.sin(ph)*rad, y = yv;
       const x2 = x*Math.cos(a) + z*Math.sin(a), z2 = -x*Math.sin(a) + z*Math.cos(a); const y3 = y*Math.cos(tilt) - z2*Math.sin(tilt), z3 = y*Math.sin(tilt) + z2*Math.cos(tilt); return {w, x: x2, y: y3, z: z3}; }).sort((p, q) => p.z - q.z);
     ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = th.fg;
@@ -1222,7 +1262,7 @@ const KIN_EL = {
   timeline(o){ const {e, R, th} = o; const y = R.y + R.h*0.6, x0 = R.x, x1 = R.x + R.w, mi = new Date().getMonth();
     ctx.save(); ctx.strokeStyle = th.sub; ctx.globalAlpha = 0.6; ctx.lineWidth = W*0.003; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.globalAlpha = 1;
     const xs = [0.12, 0.38, 0.64, 0.9].map(u => x0 + R.w*u);
-    xs.forEach((x, k) => { ctx.fillStyle = th.sub; ctx.fillRect(x - W*0.002, y - W*0.012, W*0.004, W*0.024); ctx.font = `700 ${W*0.03}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(MONTHS[(mi - 3 + k + 12) % 12].toUpperCase(), x, y + W*0.03); });
+    xs.forEach((x, k) => { ctx.fillStyle = th.sub; ctx.fillRect(x - W*0.002, y - W*0.012, W*0.004, W*0.024); ctx.font = `700 ${W*0.03}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(k === 3 ? 'HOJE' : MONTHS[(mi - 3 + k + 12) % 12].toUpperCase(), x, y + W*0.03); });
     ctx.fillStyle = th.fg; ctx.beginPath(); ctx.arc(xs[3], y, W*0.013, 0, 7); ctx.fill();
     const N = 40, k = Math.floor(N*e); if (k > 1){ ctx.strokeStyle = th.acc; ctx.lineWidth = W*0.008; ctx.lineCap = 'round'; ctx.beginPath(); let lx = 0, ly = 0, px2 = 0, py2 = 0;
       for (let q=0;q<=k;q++){ const u = q/N, x = xs[3] + (xs[1] - xs[3])*u, yy = y - R.h*0.25 - Math.sin(u*Math.PI)*R.h*0.14; px2 = lx; py2 = ly; lx = x; ly = yy; q ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke();
@@ -1233,10 +1273,12 @@ const KIN_EL = {
     const curve = (f, col, lw) => { if (k < 2) return; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); for (let q=0;q<=k;q++){ const u = q/N, x = x0 + R.w*u, y = y0 - f(u); q ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); };
     curve(u => R.h*0.08*u, th.fg, W*0.006); curve(u => R.h*0.82*Math.pow(u, 2.4), th.acc, W*0.008);
     if (e > 0.92){ const pill = (txt, x, y, fill, col) => { ctx.font = `800 ${W*0.032}px Manrope, system-ui, sans-serif`; const tw = ctx.measureText(txt).width + W*0.05; ctx.fillStyle = fill; rr(ctx, x - tw, y - W*0.03, tw, W*0.06, W*0.03); ctx.fill(); ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x - tw/2, y); };
-      pill('com ajuda', x1, y0 - R.h*0.82 + W*0.05, th.acc, th.bg); pill('sozinha', x1, y0 - R.h*0.08 - W*0.06, th.card, th.fg); }
+      const l = (lines()[o.i] || '').toLowerCase(); const vb = Object.keys(NOUN).find(v => l.includes(v)); const top = vb ? NOUN[vb] : (o.word || '').toLowerCase();
+      pill(top || 'resultado', x1, y0 - R.h*0.82 + W*0.05, th.acc, th.bg); ctx.fillStyle = th.sub; ctx.font = `700 ${W*0.03}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText('TEMPO →', x1, y0 + W*0.02); }
     ctx.restore(); },
+  broken(o){ KIN_EL.heart({...o, broken: true}); },
   heart(o){ const {lt, e, R, th} = o; const y = R.y + R.h*0.72, N = 80, k = Math.floor(N*e);
-    ctx.save(); ctx.globalAlpha = e; ctx.fillStyle = th.acc; const s = R.w*0.36*(1 + 0.07*Math.max(0, Math.sin(lt*6.2))); heartPath(ctx, W/2, R.y + R.h*0.28, s); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.save(); ctx.globalAlpha = e; ctx.fillStyle = th.acc; const s = R.w*0.36*(1 + 0.07*Math.max(0, Math.sin(lt*6.2))); heartPath(ctx, W/2, R.y + R.h*0.28, s); ctx.fill(); if (o.broken){ const c = R.y + R.h*0.28, sp2 = s*0.04*clamp01((lt - 0.6)/0.4); ctx.strokeStyle = th.bg; ctx.lineWidth = W*0.012; ctx.beginPath(); ctx.moveTo(W/2 + sp2, c - s*0.18); ctx.lineTo(W/2 - s*0.06 - sp2, c); ctx.lineTo(W/2 + s*0.05 + sp2, c + s*0.12); ctx.lineTo(W/2 - s*0.03 - sp2, c + s*0.26); ctx.lineTo(W/2, c + s*0.42); ctx.stroke(); } ctx.globalAlpha = 1;
     if (k > 1){ ctx.strokeStyle = th.acc; ctx.lineWidth = W*0.007; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
       for (let q=0;q<=k;q++){ const u = q/N, x = R.x + R.w*u, ph = (u*2) % 1; const yy = y - (ph > 0.42 && ph < 0.47 ? -R.h*0.06 : ph >= 0.47 && ph < 0.52 ? R.h*0.24 : ph >= 0.52 && ph < 0.57 ? -R.h*0.1 : 0); q ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke(); }
     ctx.restore(); }
