@@ -474,6 +474,12 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
       <option value="vinho">Vinho (amor e relacionamento)</option>
       <option value="roxo">Roxo (místico)</option>
     </select></label>
+    <div id="kinBgBox" class="card inner">
+      <h3>Fundo da Tipografia animada</h3>
+      <div class="seg" id="kinBgSeg" style="--n:2"><button data-v="cor">Cor sólida</button><button data-v="foto">Foto ou vídeo da cena</button></div>
+      <div class="slider" id="kinDimBox"><span>Quanto a cor cobre a foto (mais = texto mais legível)</span><output id="kinDimOut"></output><input type="range" id="kinDim" min="0.35" max="0.95" step="0.05"></div>
+      <p class="hint">Coloque as fotos ou vídeos em cada cena, na aba Cenas (ou "Completar fotos automaticamente"). Cena sem foto fica com a cor sólida.</p>
+    </div>
     <div class="card inner mystyle">
       <h2>⭐ Meu estilo padrão</h2>
       <p class="hint" id="myStyleInfo">Deixe esta VSL do jeito que você gosta e salve. Projetos novos já nascem com o mesmo visual: legenda, cores, chamada do WhatsApp, setas, efeitos, movimentos, música, ritmo da voz e sua foto por cima.</p>
@@ -753,7 +759,7 @@ const DEFAULT_STYLE = {mode:'type', font:'montserrat', bg:'stroke', upper:true, 
   kenburns:true, fade:0.3, vidSound:false,
   ctaOn:true, ctaL1:'ME CHAMA AGORA', ctaL2:'NO WHATSAPP', chev:'#1e90ff', btnColor:'#25d366', ctaBtn:false, tail:2.5,
   icon:'whats', arrow:'chev', anim:'cascade', arrowN:5, iconSz:8.5,
-  ovPos:'cta', ovSize:18, ovRound:true, sfxVisual:true, ctaY:58, ratio:'916', layout:'classic', kinTheme:'misto', kw:true, kwColor:'auto', kwExtra:''};
+  ovPos:'cta', ovSize:18, ovRound:true, sfxVisual:true, ctaY:58, ratio:'916', layout:'classic', kinTheme:'misto', kinBg:'cor', kinDim:0.7, kw:true, kwColor:'auto', kwExtra:''};
 const DEFAULT_AUDIO = {trimStart:0, trimEnd:0, shortPauses:false, maxPause:0.4, speed:1, extraPause:0};
 const BASE = {script: TPL["Sinais escondidos (como o seu vídeo)"], style:{...DEFAULT_STYLE}, audio:{...DEFAULT_AUDIO}, offset:0, rate:2.6, narrVol:1, musicVol:0.15, musicFade:true, studio:true, duck:0.35, prompts:[], moods:[], hold:[], motion:[], trans:[], fy:{}, anchors:null, safe:false, genMusic:false, sfx:null, sfxVol:0.9, files:{scenes:[], narr:null, music:null, ov:null, sfx:[]}};
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
@@ -1288,6 +1294,14 @@ function drawKinetic(t){
   const S = TM.scenes; let i = 0; for (let k=0;k<S.length;k++) if (t >= S[k].start) i = k;
   const n = S.length, ctaI = ST.style.ctaOn && n > 1 ? n-1 : -1, th = kinThemeOf(i, ctaI), lt = t - S[i].start;
   ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
+  if (ST.style.kinBg === 'foto'){
+    const SH = TM.shots; let sh = null; for (const x of SH) if (t >= x.start && x.m) sh = x;
+    if (sh && sh.i === i){ const m = sh.m, p = clamp01((t - sh.start)/Math.max(0.5, sh.end - sh.start)), fy = ST.fy && ST.fy[m.id] != null ? ST.fy[m.id] : 0.4;
+      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      if (m.type === 'img') cover(m.el, m.el.naturalWidth, m.el.naturalHeight, 0, 0, W, H, 1.04 + 0.06*p, 0, fy);
+      else if (m.el.readyState >= 2) cover(m.el, m.el.videoWidth, m.el.videoHeight, 0, 0, W, H, 1.02, 0, fy);
+      ctx.globalAlpha = ST.style.kinDim ?? 0.7; ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  }
   if (i > 0 && lt < 0.3){ ctx.save(); ctx.globalAlpha = 1 - lt/0.3; ctx.fillStyle = kinThemeOf(i-1, ctaI).bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   if (i === ctaI) return;
   const el = kinElemOf(i), idx = []; TM.words.forEach((w, j) => { if (w.s === i) idx.push(j); });
@@ -2543,7 +2557,16 @@ function easyRender(){
     hint('A legenda precisa ter as mesmas palavras que a voz fala.');
   } else if (ESTEP === 2 && lay() === 'kinetic'){
     addPill('modelo Tipografia animada');
-    hint('Neste modelo o vídeo não usa fotos: cada cena tem a frase grande e uma animação (gráfico, mensagens chegando, bola de palavras, coração…), escolhida pela frase. Pode passar para o próximo passo.');
+    const fotoBg = ST.style.kinBg === 'foto';
+    hint(fotoBg ? 'Fundo com foto ou vídeo: cada cena mostra a sua foto atrás da frase e da animação, coberta pela cor do tema. Coloque as fotos abaixo.' : 'Neste modelo o fundo é de cor sólida e cada cena tem a frase grande e uma animação escolhida pela frase. Se quiser, use foto ou vídeo de fundo.');
+    const bgSeg = document.createElement('div'); bgSeg.className = 'seg'; bgSeg.style.setProperty('--n', 2);
+    [['cor','Fundo de cor'],['foto','Foto ou vídeo de fundo']].forEach(([v, l]) => { const b = document.createElement('button'); b.textContent = l; b.setAttribute('aria-pressed', (ST.style.kinBg || 'cor') === v); b.onclick = () => { ST.style.kinBg = v; save(); try { renderStyleLayout(); } catch(e){} redraw(); easyRender(); }; bgSeg.appendChild(b); });
+    body.appendChild(bgSeg);
+    if (fotoBg){ addPill(st[2]);
+      body.appendChild(bigBtn('✨', 'Completar fotos automaticamente', 'Da sua galeria, combinando com cada cena', async () => { await $('#autoFill').onclick(); easyRender(); }, true));
+      body.appendChild(bigBtn('📷', 'Enviar fotos ou vídeos do celular', 'Entram na ordem, nas cenas vazias', () => $('#addMany').click()));
+      body.appendChild(bigBtn('🖼', 'Escolher da Minha galeria', 'Toque na ordem das cenas', () => $('#fillLib').click()));
+      body.appendChild(bigBtn('🌗', 'Fundo mais claro ou mais escuro', 'Toque para alternar quanto a cor cobre a foto', () => { const v = [0.55, 0.7, 0.85]; const c = ST.style.kinDim ?? 0.7; ST.style.kinDim = v[(v.findIndex(x => Math.abs(x - c) < 0.02) + 1) % v.length] || 0.7; save(); redraw(); toast('Cobertura da cor: ' + Math.round(ST.style.kinDim*100) + '%'); })); }
     body.appendChild(bigBtn('🎨', 'Trocar as cores', 'Misto, escuro, claro, azul, vinho ou roxo', () => { const c = ['misto','escuro','claro','azul','vinho','roxo']; ST.style.kinTheme = c[(c.indexOf(ST.style.kinTheme || 'misto') + 1) % c.length]; save(); redraw(); toast('Cores: ' + ST.style.kinTheme); }));
   } else if (ESTEP === 2){
     addPill(st[2]);
@@ -2696,7 +2719,9 @@ let NEWLAYOUT = 'classic'; try { NEWLAYOUT = localStorage.getItem('estudio-vsl-n
 const renderNewLayout = () => renderLayoutPicker($('#newLayout'), NEWLAYOUT, k => { NEWLAYOUT = k; try { localStorage.setItem('estudio-vsl-newlayout', k); } catch(e){} renderNewLayout(); });
 renderNewLayout();
 function setLayout(k){ snapshot('modelo do vídeo'); ST.style.layout = k; save(); renderStyleLayout(); redraw(); renderScenes(); easyRender(); toast('Modelo: ' + (LAYOUTS.find(x => x[0] === k) || [])[1]); }
-function renderStyleLayout(){ renderLayoutPicker($('#styleLayout'), lay(), setLayout); $('#kinThemeBox').hidden = lay() !== 'kinetic'; $('#kinTheme').value = ST.style.kinTheme || 'misto'; }
+function renderStyleLayout(){ renderLayoutPicker($('#styleLayout'), lay(), setLayout);
+  $('#kinBgBox').hidden = lay() !== 'kinetic'; $$('#kinBgSeg button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.v === (ST.style.kinBg || 'cor')); b.onclick = () => { ST.style.kinBg = b.dataset.v; save(); renderStyleLayout(); redraw(); easyRender(); }; });
+  $('#kinDimBox').hidden = (ST.style.kinBg || 'cor') !== 'foto'; bindSlider('#kinDim', 'kinDim', '#kinDimOut', v => Math.round(v*100) + '%', ST.style); $('#kinThemeBox').hidden = lay() !== 'kinetic'; $('#kinTheme').value = ST.style.kinTheme || 'misto'; }
 $('#kinTheme').onchange = e => { ST.style.kinTheme = e.target.value; save(); redraw(); };
 $('#createBtn').onclick = createProject;
 $('#newName').onkeydown = e => { if (e.key === 'Enter') createProject(); };
