@@ -172,6 +172,12 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 .aud .play{width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:16px;cursor:pointer}
 .aud .nm{font:800 14px var(--body);word-break:break-word;background:none;border:0;color:var(--fg);text-align:left;padding:0;cursor:pointer}
 .aud .mt{color:var(--mute);font-size:12px;margin:2px 0 6px}
+.laygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.laybtn{display:flex;gap:10px;align-items:center;text-align:left;padding:8px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);cursor:pointer;min-width:0}
+.laybtn canvas{width:44px;height:78px;border-radius:6px;flex:none;display:block}
+.laybtn b{display:block;font:800 13px/1.2 var(--body)}
+.laybtn small{display:block;color:var(--mute);font-size:11.5px;line-height:1.3;margin-top:2px}
+.laybtn[aria-pressed=true]{border-color:var(--accent);background:var(--panel2)}
 .toast{position:fixed;z-index:40;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--fg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
 </style>
@@ -185,6 +191,8 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
   <div class="card auto">
     <h2>+ Novo projeto</h2>
     <label class="f">Nome do vídeo<input type="text" id="newName" placeholder="Ex.: Sinais escondidos, versão 2" maxlength="60"></label>
+    <h3>Modelo do vídeo</h3>
+    <div class="laygrid" id="newLayout"></div>
     <p class="hint" id="newStyleHint" hidden>⭐ O projeto novo já vem com o seu estilo padrão.</p>
     <button class="btn primary wide" id="createBtn">Criar e começar a editar</button>
   </div>
@@ -455,6 +463,16 @@ details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:12px}
 
   <!-- 4 ESTILO -->
   <section class="card" data-panel="estilo" hidden>
+    <h3>Modelo do vídeo</h3>
+    <div class="laygrid" id="styleLayout"></div>
+    <label class="f" id="kinThemeBox">Cores da Tipografia animada<select id="kinTheme">
+      <option value="misto">Misto (claro, escuro e azul alternando)</option>
+      <option value="escuro">Escuro</option>
+      <option value="claro">Claro</option>
+      <option value="azul">Azul</option>
+      <option value="vinho">Vinho (amor e relacionamento)</option>
+      <option value="roxo">Roxo (místico)</option>
+    </select></label>
     <div class="card inner mystyle">
       <h2>⭐ Meu estilo padrão</h2>
       <p class="hint" id="myStyleInfo">Deixe esta VSL do jeito que você gosta e salve. Projetos novos já nascem com o mesmo visual: legenda, cores, chamada do WhatsApp, setas, efeitos, movimentos, música, ritmo da voz e sua foto por cima.</p>
@@ -734,7 +752,7 @@ const DEFAULT_STYLE = {mode:'type', font:'montserrat', bg:'stroke', upper:true, 
   kenburns:true, fade:0.3, vidSound:false,
   ctaOn:true, ctaL1:'ME CHAMA AGORA', ctaL2:'NO WHATSAPP', chev:'#1e90ff', btnColor:'#25d366', ctaBtn:false, tail:2.5,
   icon:'whats', arrow:'chev', anim:'cascade', arrowN:5, iconSz:8.5,
-  ovPos:'cta', ovSize:18, ovRound:true, sfxVisual:true, ctaY:58, ratio:'916', kw:true, kwColor:'auto', kwExtra:''};
+  ovPos:'cta', ovSize:18, ovRound:true, sfxVisual:true, ctaY:58, ratio:'916', layout:'classic', kinTheme:'misto', kw:true, kwColor:'auto', kwExtra:''};
 const DEFAULT_AUDIO = {trimStart:0, trimEnd:0, shortPauses:false, maxPause:0.4, speed:1, extraPause:0};
 const BASE = {script: TPL["Sinais escondidos (como o seu vídeo)"], style:{...DEFAULT_STYLE}, audio:{...DEFAULT_AUDIO}, offset:0, rate:2.6, narrVol:1, musicVol:0.15, musicFade:true, studio:true, duck:0.35, prompts:[], moods:[], hold:[], motion:[], trans:[], fy:{}, anchors:null, safe:false, genMusic:false, sfx:null, sfxVol:0.9, files:{scenes:[], narr:null, music:null, ov:null, sfx:[]}};
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
@@ -987,7 +1005,7 @@ function undo(){
   toast('Desfeito: ' + u.label); $('#undoBtn').disabled = !UNDO.length;
 }
 const narrSig = n => [ST.files.narr, ST.audio.trimStart, ST.audio.trimEnd, ST.audio.shortPauses, ST.audio.maxPause, ST.audio.speed, ST.audio.extraPause, n].join('|');
-const sceneArrays = () => { if (!Array.isArray(ST.moods)) ST.moods = []; if (!Array.isArray(ST.sfx)) ST.sfx = []; if (!Array.isArray(ST.hold)) ST.hold = []; if (!Array.isArray(ST.motion)) ST.motion = []; if (!Array.isArray(ST.trans)) ST.trans = []; return [MEDIA, ST.prompts, ST.sfx, ST.moods, ST.hold, ST.motion, ST.trans]; };
+const sceneArrays = () => { if (!Array.isArray(ST.moods)) ST.moods = []; if (!Array.isArray(ST.sfx)) ST.sfx = []; if (!Array.isArray(ST.hold)) ST.hold = []; if (!Array.isArray(ST.motion)) ST.motion = []; if (!Array.isArray(ST.trans)) ST.trans = []; if (!Array.isArray(ST.kin)) ST.kin = []; return [MEDIA, ST.prompts, ST.sfx, ST.moods, ST.hold, ST.motion, ST.trans, ST.kin]; };
 function spliceScenes(i, del, add){ const n = lines().length; sceneArrays().forEach(arr => { while (arr.length < n) arr.push(arr === MEDIA ? [] : ''); const removed = arr.splice(i, del, ...Array.from({length:add}, () => arr === MEDIA ? [] : '')); }); }
 
 /* ---------- timing ---------- */
@@ -1117,31 +1135,163 @@ function motionOf(sh, t, p){
       return {sc: sh.k%2 ? 1.1 - 0.08*p : 1.02 + 0.08*p, pan: (sh.k%3===0 ? -0.25 : sh.k%3===1 ? 0.25 : 0) * (p-0.5), dy: 0, rot: 0};
   }
 }
+/* video models: classic (photo on top), full (photo fills the screen), kinetic (no photos), frame (photo card on a blurred backdrop) */
+const LAYOUTS = [['classic','Clássico','Foto em cima, legenda no preto'],['full','Tela cheia','Foto na tela toda, legenda por cima'],['kinetic','Tipografia animada','Sem fotos: frase grande e animações'],['frame','Moldura','Foto num cartão, fundo desfocado']];
+const lay = () => ST.style.layout || 'classic';
+function mediaRect(){ const L = lay(); if (L === 'full') return {x:0, y:0, w:W, h:H}; if (L === 'frame') return {x:W*0.08, y:H*0.09, w:W*0.84, h:H*0.53}; return {x:0, y:0, w:W, h:H*ST.style.mediaH/100}; }
+const capYEff = () => lay() === 'frame' ? Math.max(ST.style.capY, 72) : lay() === 'full' ? Math.max(ST.style.capY, 64) : ST.style.capY;
+const BLUR = document.createElement('canvas'); BLUR.width = 36; BLUR.height = 64;
+function drawBlurBg(sh){
+  const m = sh.m, g = BLUR.getContext('2d'); let ok = false;
+  try {
+    const src = m && (m.type === 'img' ? m.el : (m.el.readyState >= 2 ? m.el : null)); const sw = m ? (m.type === 'img' ? m.el.naturalWidth : m.el.videoWidth) : 0, shh = m ? (m.type === 'img' ? m.el.naturalHeight : m.el.videoHeight) : 0;
+    if (src && sw && shh){ const k = Math.max(36/sw, 64/shh); g.drawImage(src, (36 - sw*k)/2, (64 - shh*k)/2, sw*k, shh*k); ok = true; }
+  } catch(e){}
+  if (ok){ ctx.imageSmoothingEnabled = true; ctx.drawImage(BLUR, -W*0.05, -H*0.05, W*1.1, H*1.1); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(0, 0, W, H); }
+  else { const c = MOODS[(ST.moods || [])[sh.i]] || MOODS.misterio; const gr = ctx.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, c[1]); gr.addColorStop(1, c[0]); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }
+}
 function drawShot(sh, t, alpha, ox = 0, xs = 1){
   if (!sh) return;
-  const mh = H*ST.style.mediaH/100, m = sh.m;
-  ctx.save(); ctx.globalAlpha = alpha; ctx.beginPath(); ctx.rect(0,0,W,mh); ctx.clip();
+  const Rr = mediaRect(), m = sh.m, L = lay();
+  ctx.save(); ctx.globalAlpha = alpha;
+  if (L === 'frame') drawBlurBg(sh);
+  ctx.beginPath(); if (L === 'frame') rr(ctx, Rr.x, Rr.y, Rr.w, Rr.h, W*0.045); else ctx.rect(Rr.x, Rr.y, Rr.w, Rr.h); ctx.clip();
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   const p = Math.min(1, Math.max(0,(t-sh.start)/Math.max(0.5, sh.end-sh.start)));
   const mv = motionOf(sh, t, p);
-  if (ox || xs !== 1 || mv.rot){ ctx.translate(W/2 + ox, mh/2); ctx.rotate(mv.rot); ctx.scale(xs, xs); ctx.translate(-W/2, -mh/2); }
+  const cx = Rr.x + Rr.w/2, cy = Rr.y + Rr.h/2;
+  if (ox || xs !== 1 || mv.rot){ ctx.translate(cx + ox, cy); ctx.rotate(mv.rot); ctx.scale(xs, xs); ctx.translate(-cx, -cy); }
   const fy = (m && ST.fy && ST.fy[m.id] != null ? ST.fy[m.id] : 0.4) + mv.dy;
-  if (m && m.type==='img') cover(m.el, m.el.naturalWidth, m.el.naturalHeight, 0,0,W,mh, mv.sc, mv.pan, fy);
-  else if (m && m.type==='vid' && m.el.readyState >= 2) cover(m.el, m.el.videoWidth, m.el.videoHeight, 0,0,W,mh, Math.max(1, mv.sc), mv.pan*0.5, fy);
-  else drawMood(sh, t, mh);
+  if (m && m.type==='img') cover(m.el, m.el.naturalWidth, m.el.naturalHeight, Rr.x, Rr.y, Rr.w, Rr.h, mv.sc, mv.pan, fy);
+  else if (m && m.type==='vid' && m.el.readyState >= 2) cover(m.el, m.el.videoWidth, m.el.videoHeight, Rr.x, Rr.y, Rr.w, Rr.h, Math.max(1, mv.sc), mv.pan*0.5, fy);
+  else { const k = Rr.w/W; ctx.translate(Rr.x, Rr.y); ctx.scale(k, k); drawMood(sh, t, Rr.h/k); }
   ctx.restore();
+  if (L === 'frame'){ ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = W*0.004; rr(ctx, Rr.x, Rr.y, Rr.w, Rr.h, W*0.045); ctx.stroke(); ctx.restore(); }
 }
 const ease = q => q < 0.5 ? 2*q*q : 1 - Math.pow(-2*q + 2, 2)/2;
+/* ---- kinetic typography: solid colors, big sentence, one animated element per scene ---- */
+const KIN_THEMES = {claro:{bg:'#f1f1ee', fg:'#121212', acc:'#2f6bff', sub:'#8a8a8a', card:'#ffffff', light:true}, escuro:{bg:'#0b0c10', fg:'#ffffff', acc:'#8ab8ff', sub:'#8b8f99', card:'rgba(255,255,255,.09)'}, azul:{bg:'#2f6fe0', fg:'#ffffff', acc:'#ffffff', sub:'#cfe0ff', card:'rgba(255,255,255,.16)'}, vinho:{bg:'#3b0a16', fg:'#fff4f6', acc:'#ff8fa3', sub:'#c98a97', card:'rgba(255,255,255,.1)'}, roxo:{bg:'#1b1030', fg:'#ffffff', acc:'#c9a7ff', sub:'#9c8fb8', card:'rgba(255,255,255,.1)'}};
+const KIN_CYCLE = {misto:['claro','escuro','azul','escuro'], escuro:['escuro'], claro:['claro'], azul:['azul'], vinho:['vinho','escuro'], roxo:['roxo','escuro']};
+const KIN_OPTS = [['auto','Automática'],['none','Só a frase'],['underline','Sublinhado desenhado'],['bars','Gráfico de barras'],['messages','Mensagens chegando'],['sphere','Bola de palavras'],['timeline','Linha do tempo'],['lines','Curvas (antes × depois)'],['heart','Coração batendo']];
+function kinThemeOf(i, ctaI){ const c = KIN_CYCLE[ST.style.kinTheme] || KIN_CYCLE.misto; let th = KIN_THEMES[c[i % c.length]]; if (i === ctaI && th.light) th = KIN_THEMES.escuro; return th; }
+function kinAuto(i){
+  const L = lines(), l = (L[i] || '').toLowerCase(), n = L.length;
+  if (ST.style.ctaOn && n > 1 && i === n-1) return 'none';
+  if (/\d/.test(l)) return 'bars';
+  if (/mensag|whatsapp|conversa|respond|chama|fala comigo|celular/.test(l)) return 'messages';
+  if (/segredo|escondid|verdade|sinais|energia|mistério|intuiç/.test(l)) return 'sphere';
+  if (/amor|coraç|paix|relacion|casal|abraç/.test(l)) return 'heart';
+  if (/antes|tempo|hoje|amanhã|dias|semana|mês|meses|ano|cedo|tarde/.test(l)) return 'timeline';
+  if (/mais|cresce|aument|sobe|melhor|piora|demanda/.test(l)) return 'lines';
+  if (i === 0) return 'underline';
+  return ['sphere','underline','heart','timeline','lines'][i % 5];
+}
+const kinElemOf = i => { const v = (ST.kin || [])[i]; return v && v !== 'auto' ? v : kinAuto(i); };
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const MONTHS = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const MSGS = ['Oi, vi seu vídeo', 'Quero saber mais', 'Ainda dá tempo?', 'Me ajuda?', 'Como funciona?', 'Preciso falar com você'];
+const KIN_EL = {
+  underline(o){ const {e, th, lastY, lastX0, lastX1, px} = o; const y = lastY + px*0.72, N = 40, k = Math.floor(N*e); if (k < 1) return;
+    ctx.save(); ctx.strokeStyle = th.acc; ctx.lineWidth = W*0.009; ctx.lineCap = 'round'; ctx.beginPath();
+    for (let q=0;q<=k;q++){ const u = q/N, x = lastX0 + (lastX1 - lastX0)*u, yy = y + Math.sin(u*Math.PI*2.2)*px*0.08 - u*px*0.05; q ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke(); ctx.restore(); },
+  bars(o){ const {ep, e, R, th, i} = o; const hs = [0.22, 0.3, 0.4, 0.52, 0.68, 0.95], n = hs.length, bw = R.w/(n*1.6), base = R.y + R.h*0.92;
+    ctx.save(); ctx.fillStyle = th.sub; ctx.globalAlpha = 0.5; ctx.fillRect(R.x, base, R.w, W*0.003); ctx.globalAlpha = 1;
+    hs.forEach((v, k) => { const bp = 1 - Math.pow(1 - clamp01(ep*1.5 - k*0.1), 3); const h = v*R.h*0.75*bp, x = R.x + k*(R.w/n) + (R.w/n - bw)/2;
+      ctx.fillStyle = k === n-1 ? th.acc : th.fg; ctx.globalAlpha = k === n-1 ? 1 : 0.28; ctx.fillRect(x, base - h, bw, h); });
+    ctx.globalAlpha = 1; const m = (lines()[i] || '').match(/(\d+(?:[.,]\d+)?)\s*(%)/);
+    if (m){ const val = parseFloat(m[1].replace(',', '.')), shown = val*e; ctx.fillStyle = th.fg; ctx.font = `800 ${W*0.11}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText((m[2] ? '+' : '') + (val % 1 ? shown.toFixed(1).replace('.', ',') : Math.round(shown)) + m[2], R.x + R.w, R.y + R.h*0.12); }
+    ctx.restore(); },
+  messages(o){ const {lt, R, th} = o; const ch = H*0.062, gap = H*0.014;
+    for (let k=0;k<4;k++){ const ap = clamp01((lt - 0.25 - k*0.38)/0.3); if (ap <= 0) break; const y = R.y + k*(ch + gap) - (1 - ap)*ch*0.6;
+      ctx.save(); ctx.globalAlpha = ap; ctx.fillStyle = th.card; if (th.light){ ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = W*0.02; ctx.shadowOffsetY = W*0.006; }
+      rr(ctx, R.x, y, R.w, ch, ch*0.22); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      drawIcon(ctx, 'phone', R.x + ch*0.55, y + ch/2, ch*0.56);
+      ctx.fillStyle = th.fg; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.font = `800 ${ch*0.28}px Manrope, system-ui, sans-serif`; ctx.fillText('Nova mensagem', R.x + ch*1.05, y + ch*0.43);
+      ctx.fillStyle = th.sub; ctx.font = `600 ${ch*0.24}px Manrope, system-ui, sans-serif`; ctx.fillText(MSGS[(k + o.i) % MSGS.length], R.x + ch*1.05, y + ch*0.76);
+      ctx.textAlign = 'right'; ctx.fillText('agora', R.x + R.w - ch*0.3, y + ch*0.43); ctx.restore(); } },
+  sphere(o){ const {lt, e, R, th, px, word} = o; if (!KIN_EL._pool) KIN_EL._pool = {}; const key = ST.script;
+    if (!KIN_EL._pool[key]){ const seen = new Set(); KIN_EL._pool = {[key]: ST.script.split(/\s+/).map(w => w.replace(/[^\p{L}]/gu, '')).filter(w => w.length > 3 && !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase())).slice(0, 28).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase())}; }
+    const ws = KIN_EL._pool[key]; const n = Math.max(ws.length, 1), r = R.w*0.4, cx = W/2, cy = R.y + R.h*0.48, a = lt*0.7, tilt = 0.35;
+    const pts = ws.map((w, k) => { const yv = 1 - 2*(k + 0.5)/n, rad = Math.sqrt(1 - yv*yv), ph = k*2.39996; let x = Math.cos(ph)*rad, z = Math.sin(ph)*rad, y = yv;
+      const x2 = x*Math.cos(a) + z*Math.sin(a), z2 = -x*Math.sin(a) + z*Math.cos(a); const y3 = y*Math.cos(tilt) - z2*Math.sin(tilt), z3 = y*Math.sin(tilt) + z2*Math.cos(tilt); return {w, x: x2, y: y3, z: z3}; }).sort((p, q) => p.z - q.z);
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = th.fg;
+    pts.forEach(p => { const d = (p.z + 1)/2; ctx.globalAlpha = e*(0.12 + 0.6*d); ctx.font = `800 ${px*(0.32 + 0.24*d)}px Manrope, system-ui, sans-serif`; ctx.fillText(p.w, cx + p.x*r, cy + p.y*r); });
+    if (word){ ctx.globalAlpha = e; ctx.font = `900 ${px*1.3}px Manrope, system-ui, sans-serif`; ctx.lineJoin = 'round'; ctx.lineWidth = px*0.16; ctx.strokeStyle = th.bg; ctx.strokeText(word, cx, cy); ctx.fillStyle = th.fg; ctx.fillText(word, cx, cy); }
+    ctx.restore(); },
+  timeline(o){ const {e, R, th} = o; const y = R.y + R.h*0.6, x0 = R.x, x1 = R.x + R.w, mi = new Date().getMonth();
+    ctx.save(); ctx.strokeStyle = th.sub; ctx.globalAlpha = 0.6; ctx.lineWidth = W*0.003; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.globalAlpha = 1;
+    const xs = [0.12, 0.38, 0.64, 0.9].map(u => x0 + R.w*u);
+    xs.forEach((x, k) => { ctx.fillStyle = th.sub; ctx.fillRect(x - W*0.002, y - W*0.012, W*0.004, W*0.024); ctx.font = `700 ${W*0.03}px Manrope, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(MONTHS[(mi - 3 + k + 12) % 12].toUpperCase(), x, y + W*0.03); });
+    ctx.fillStyle = th.fg; ctx.beginPath(); ctx.arc(xs[3], y, W*0.013, 0, 7); ctx.fill();
+    const N = 40, k = Math.floor(N*e); if (k > 1){ ctx.strokeStyle = th.acc; ctx.lineWidth = W*0.008; ctx.lineCap = 'round'; ctx.beginPath(); let lx = 0, ly = 0, px2 = 0, py2 = 0;
+      for (let q=0;q<=k;q++){ const u = q/N, x = xs[3] + (xs[1] - xs[3])*u, yy = y - R.h*0.25 - Math.sin(u*Math.PI)*R.h*0.14; px2 = lx; py2 = ly; lx = x; ly = yy; q ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke();
+      if (e > 0.95){ const ang = Math.atan2(ly - py2, lx - px2), s = W*0.03; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - s*Math.cos(ang - 0.5), ly - s*Math.sin(ang - 0.5)); ctx.moveTo(lx, ly); ctx.lineTo(lx - s*Math.cos(ang + 0.5), ly - s*Math.sin(ang + 0.5)); ctx.stroke(); } }
+    ctx.restore(); },
+  lines(o){ const {e, R, th} = o; const x0 = R.x, x1 = R.x + R.w, y0 = R.y + R.h*0.92, N = 50, k = Math.floor(N*e);
+    ctx.save(); ctx.strokeStyle = th.sub; ctx.globalAlpha = 0.55; ctx.lineWidth = W*0.003; ctx.beginPath(); ctx.moveTo(x0, R.y); ctx.lineTo(x0, y0); ctx.lineTo(x1, y0); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'round';
+    const curve = (f, col, lw) => { if (k < 2) return; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); for (let q=0;q<=k;q++){ const u = q/N, x = x0 + R.w*u, y = y0 - f(u); q ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); };
+    curve(u => R.h*0.08*u, th.fg, W*0.006); curve(u => R.h*0.82*Math.pow(u, 2.4), th.acc, W*0.008);
+    if (e > 0.92){ const pill = (txt, x, y, fill, col) => { ctx.font = `800 ${W*0.032}px Manrope, system-ui, sans-serif`; const tw = ctx.measureText(txt).width + W*0.05; ctx.fillStyle = fill; rr(ctx, x - tw, y - W*0.03, tw, W*0.06, W*0.03); ctx.fill(); ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x - tw/2, y); };
+      pill('com ajuda', x1, y0 - R.h*0.82 + W*0.05, th.acc, th.bg); pill('sozinha', x1, y0 - R.h*0.08 - W*0.06, th.card, th.fg); }
+    ctx.restore(); },
+  heart(o){ const {lt, e, R, th} = o; const y = R.y + R.h*0.72, N = 80, k = Math.floor(N*e);
+    ctx.save(); ctx.globalAlpha = e; ctx.fillStyle = th.acc; const s = R.w*0.36*(1 + 0.07*Math.max(0, Math.sin(lt*6.2))); heartPath(ctx, W/2, R.y + R.h*0.28, s); ctx.fill(); ctx.globalAlpha = 1;
+    if (k > 1){ ctx.strokeStyle = th.acc; ctx.lineWidth = W*0.007; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
+      for (let q=0;q<=k;q++){ const u = q/N, x = R.x + R.w*u, ph = (u*2) % 1; const yy = y - (ph > 0.42 && ph < 0.47 ? -R.h*0.06 : ph >= 0.47 && ph < 0.52 ? R.h*0.24 : ph >= 0.52 && ph < 0.57 ? -R.h*0.1 : 0); q ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke(); }
+    ctx.restore(); }
+};
+function drawKinetic(t){
+  const S = TM.scenes; let i = 0; for (let k=0;k<S.length;k++) if (t >= S[k].start) i = k;
+  const n = S.length, ctaI = ST.style.ctaOn && n > 1 ? n-1 : -1, th = kinThemeOf(i, ctaI), lt = t - S[i].start;
+  ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
+  if (i > 0 && lt < 0.3){ ctx.save(); ctx.globalAlpha = 1 - lt/0.3; ctx.fillStyle = kinThemeOf(i-1, ctaI).bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  if (i === ctaI) return;
+  const el = kinElemOf(i), idx = []; TM.words.forEach((w, j) => { if (w.s === i) idx.push(j); });
+  const px = W*0.074, lh = px*1.16; ctx.font = `800 ${px}px Manrope, system-ui, sans-serif`;
+  const sp = ctx.measureText(' ').width, maxW = W*0.84, rows = []; let row = {ws: [], w: 0};
+  idx.forEach(j => { const tx = TM.words[j].t, wd = ctx.measureText(tx).width; if (row.ws.length && row.w + sp + wd > maxW){ rows.push(row); row = {ws: [], w: 0}; } row.w += (row.ws.length ? sp : 0) + wd; row.ws.push({j, tx, wd}); });
+  if (row.ws.length) rows.push(row);
+  const hasEl = el !== 'none' && el !== 'underline';
+  const top = hasEl ? H*0.13 : H*0.4 - (rows.length - 1)*lh/2;
+  let lastY = top, lastX0 = W/2, lastX1 = W/2;
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  rows.forEach((r, ri) => { let x = W/2 - r.w/2; const y = top + ri*lh; lastY = y; lastX0 = x; lastX1 = x + r.w;
+    r.ws.forEach(o => { const w = TM.words[o.j], a = clamp01((t - w.start + 0.15)/0.22); if (a > 0){ ctx.globalAlpha = a; ctx.fillStyle = w.kw ? th.acc : th.fg; ctx.fillText(o.tx, x, y + (1 - a)*px*0.35); } x += o.wd + sp; }); });
+  ctx.restore();
+  const ep = clamp01((lt - 0.2)/1.3), e = 1 - Math.pow(1 - ep, 3);
+  const R = {x: W*0.1, y: top + rows.length*lh + H*0.04, w: W*0.8, h: H*0.36};
+  const ws = idx.map(j => TM.words[j]); const wd = ws.find(w => w.kw) || ws.slice().sort((a, b) => b.t.length - a.t.length)[0];
+  const f = KIN_EL[el]; if (f) f({t, lt, ep, e, R, th, i, px, lastY, lastX0, lastX1, word: wd ? wd.t.replace(/[^\p{L}\p{N}]/gu, '') : ''});
+}
+/* small static pictures of each model for the pickers */
+function drawLayoutPreview(g, key, w, h){
+  g.clearRect(0, 0, w, h);
+  const photo = (x, y, ww, hh) => { const gr = g.createLinearGradient(x, y, x + ww, y + hh); gr.addColorStop(0, '#c0734f'); gr.addColorStop(1, '#3b2a4a'); g.fillStyle = gr; g.fillRect(x, y, ww, hh); g.fillStyle = 'rgba(255,230,200,.85)'; g.beginPath(); g.arc(x + ww*0.5, y + hh*0.36, ww*0.13, 0, 7); g.fill(); g.fillRect(x + ww*0.32, y + hh*0.5, ww*0.36, hh*0.5); };
+  const caption = y => { g.fillStyle = '#fff'; g.fillRect(w*0.18, y, w*0.64, h*0.03); g.fillRect(w*0.28, y + h*0.05, w*0.44, h*0.03); };
+  if (key === 'kinetic'){ g.fillStyle = '#2f6fe0'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = `800 ${w*0.16}px Manrope, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Frase', w/2, h*0.2);
+    [0.25, 0.38, 0.52].forEach((v, k) => { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(w*(0.14 + k*0.19), h*0.75 - h*0.4*v, w*0.13, h*0.4*v); }); g.fillStyle = '#fff'; g.fillRect(w*0.71, h*0.75 - h*0.4, w*0.13, h*0.4); return; }
+  if (key === 'classic'){ g.fillStyle = '#000'; g.fillRect(0, 0, w, h); photo(0, 0, w, h*0.62); const gr = g.createLinearGradient(0, h*0.4, 0, h*0.62); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, h*0.4, w, h*0.23); caption(h*0.64); }
+  else if (key === 'full'){ photo(0, 0, w, h); const gr = g.createLinearGradient(0, h*0.45, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.85)'); g.fillStyle = gr; g.fillRect(0, h*0.45, w, h*0.55); caption(h*0.7); }
+  else { g.fillStyle = '#4a3038'; g.fillRect(0, 0, w, h); g.save(); rr(g, w*0.1, h*0.08, w*0.8, h*0.52, w*0.07); g.clip(); photo(w*0.1, h*0.08, w*0.8, h*0.52); g.restore(); caption(h*0.74); }
+}
+function renderLayoutPicker(box, cur, onPick){
+  box.innerHTML = '';
+  LAYOUTS.forEach(([k, name, desc]) => { const b = document.createElement('button'); b.className = 'laybtn'; b.setAttribute('aria-pressed', k === cur);
+    const c = document.createElement('canvas'); c.width = 88; c.height = 156; drawLayoutPreview(c.getContext('2d'), k, 88, 156);
+    const tx = document.createElement('span'); tx.innerHTML = '<b></b><small></small>'; tx.querySelector('b').textContent = name; tx.querySelector('small').textContent = desc;
+    b.append(c, tx); b.onclick = () => onPick(k); box.appendChild(b); });
+}
 function drawShots(t){
   const SH = TM.shots; let k = 0; for (let q=0;q<SH.length;q++) if (t >= SH[q].start) k = q;
-  const cur = SH[k], prev = SH[k-1], since = t - cur.start, mh = H*ST.style.mediaH/100;
+  const cur = SH[k], prev = SH[k-1], since = t - cur.start, Rm = mediaRect();
   let tr = cur.j === 0 ? (((ST.trans || [])[cur.i]) || 'auto') : 'auto';
   if (tr === 'auto') tr = ST.style.fade > 0 ? 'fade' : 'cut';
   const td = tr === 'fade' ? ST.style.fade : tr === 'flash' ? 0.35 : tr === 'black' ? 0.6 : 0.45;
   if (!prev || tr === 'cut' || since >= td){ drawShot(cur, t, 1); return; }
   const q = Math.min(1, Math.max(0, since/td)), e = ease(q);
   if (tr === 'fade'){ drawShot(prev, t, 1); drawShot(cur, t, q); }
-  else if (tr === 'flash'){ drawShot(cur, t, 1); ctx.save(); ctx.fillStyle = `rgba(255,255,255,${0.95*(1-q)})`; ctx.fillRect(0, 0, W, mh); ctx.restore(); }
+  else if (tr === 'flash'){ drawShot(cur, t, 1); ctx.save(); ctx.fillStyle = `rgba(255,255,255,${0.95*(1-q)})`; ctx.fillRect(Rm.x, Rm.y, Rm.w, Rm.h); ctx.restore(); }
   else if (tr === 'slide'){ drawShot(prev, t, 1, -e*W); drawShot(cur, t, 1, (1-e)*W); }
   else if (tr === 'zoom'){ drawShot(prev, t, 1, 0, 1 + 0.25*e); drawShot(cur, t, e, 0, 1 + 0.35*(1-e)); }
   else if (tr === 'black'){ if (q < 0.5) drawShot(prev, t, 1 - q*2); else drawShot(cur, t, (q-0.5)*2); }
@@ -1199,7 +1349,7 @@ function drawLine(t){
   const s = ST.style, S = TM.scenes; let i = -1; for (let k=0;k<S.length;k++) if (t >= S[k].start) i = k;
   if (i < 0) return; const idx = []; TM.words.forEach((w,j) => { if (w.s === i) idx.push(j); }); if (!idx.length) return;
   const w0 = TM.words[idx[0]]; if (t < w0.start - 0.15) return;
-  const px = W*s.size/100, lh = px*1.18, cy = H*s.capY/100;
+  const px = W*s.size/100, lh = px*1.18, cy = H*capYEff()/100;
   const {lines: L, sp} = layout(idx.map(j => ({t: capText(TM.words[j].t), i: j})), px);
   ctx.save(); ctx.globalAlpha = Math.min(1, (t - w0.start + 0.15)/0.22); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
   const y0 = cy - (L.length-1)*lh/2;
@@ -1214,7 +1364,7 @@ function drawCaption(t){
   if (ST.style.mode === 'line') return drawLine(t);
   const s = ST.style; const ch = TM.chunks.find(c => t >= c.start - 0.02 && t < c.until);
   if (!ch) return;
-  const px = W*s.size/100, lh = px*1.18, cy = H*s.capY/100;
+  const px = W*s.size/100, lh = px*1.18, cy = H*capYEff()/100;
   const items = ch.idx.map(i => ({t: capText(TM.words[i].t), i}));
   let show = items;
   if (s.mode === 'word'){ let cur = items[0]; items.forEach(o => { if (t >= TM.words[o.i].start - 0.02) cur = o; }); show = [cur]; }
@@ -1367,10 +1517,16 @@ function draw(t){
   let shake = null;
   if (ST.style.sfxVisual && ST.sfx){ let si = 0; for (let q=0;q<S.length;q++) if (t >= S[q].start) si = q; const key = ST.sfx[si]; const dt = t - S[si].start; if (IMPACT[key] && dt >= 0 && dt < 0.4) shake = {dt, key}; }
   if (shake){ const amp = (1 - shake.dt/0.4)*W*0.014, z = 1 + 0.05*(1 - shake.dt/0.4); ctx.translate(W/2 + Math.sin(shake.dt*95)*amp, H*0.35 + Math.cos(shake.dt*77)*amp); ctx.scale(z, z); ctx.translate(-W/2, -H*0.35); }
-  drawShots(t);
-  const mh = H*ST.style.mediaH/100;
-  if (mh < H){ const g = ctx.createLinearGradient(0, mh*0.55, 0, mh); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,1)'); ctx.fillStyle = g; ctx.fillRect(0, mh*0.55, W, mh*0.45+1); }
-  else { const g = ctx.createLinearGradient(0, H*0.45, 0, H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.75)'); ctx.fillStyle = g; ctx.fillRect(0, H*0.45, W, H*0.55); }
+  const LY = lay();
+  if (LY === 'kinetic'){ ctx.setTransform(1,0,0,1,0,0); drawKinetic(t); }
+  else {
+    drawShots(t);
+    const mh = H*ST.style.mediaH/100;
+    if (LY === 'full'){ const g = ctx.createLinearGradient(0, H*0.42, 0, H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.88)'); ctx.fillStyle = g; ctx.fillRect(0, H*0.42, W, H*0.58); const g2 = ctx.createLinearGradient(0, 0, 0, H*0.14); g2.addColorStop(0,'rgba(0,0,0,.35)'); g2.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H*0.14); }
+    else if (LY === 'frame'){ }
+    else if (mh < H){ const g = ctx.createLinearGradient(0, mh*0.55, 0, mh); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,1)'); ctx.fillStyle = g; ctx.fillRect(0, mh*0.55, W, mh*0.45+1); }
+    else { const g = ctx.createLinearGradient(0, H*0.45, 0, H); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,.75)'); ctx.fillStyle = g; ctx.fillRect(0, H*0.45, W, H*0.55); }
+  }
   ctx.setTransform(1,0,0,1,0,0);
   if (shake){
     if (shake.key === 'glitch'){ const n = 5; for (let q=0;q<n;q++){ const y = ((q*997 + Math.floor(shake.dt*40)*131) % 100)/100*H*0.6; ctx.fillStyle = q%2 ? 'rgba(0,255,255,.18)' : 'rgba(255,0,140,.18)'; ctx.fillRect(0, y, W, H*0.02 + (q%3)*H*0.01); } }
@@ -1378,7 +1534,7 @@ function draw(t){
   }
   const ctaStart = ST.style.ctaOn ? (S.length > 1 ? S[S.length-1].start : TM.lastEnd) : Infinity;
   const inCta = t >= ctaStart;
-  if (inCta){ drawOverlay(t - ctaStart, true); drawCTA(t, ctaStart); } else drawCaption(t);
+  if (inCta){ drawOverlay(t - ctaStart, true); drawCTA(t, ctaStart); } else if (LY !== 'kinetic') drawCaption(t);
   if (ST.style.ovPos !== 'cta') drawOverlay(null, inCta);
   if (ST.safe && !REC && !CLEAN) drawSafe();
 }
@@ -1817,6 +1973,7 @@ function renderScenes(){
     const mvRow = document.createElement('div'); mvRow.className = 'grid2';
     const mkSel = (list, arr, label, icon) => { const se = document.createElement('select'); se.setAttribute('aria-label', label + ' da cena ' + (i+1)); list.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = icon + ' ' + l; se.appendChild(o); }); se.value = (ST[arr] && ST[arr][i]) || 'auto'; se.onchange = () => { sceneArrays(); while (ST[arr].length <= i) ST[arr].push(''); ST[arr][i] = se.value === 'auto' ? '' : se.value; save(); build(); if (TM.scenes[i]) seek(TM.scenes[i].start + (arr === 'trans' ? 0 : 0.6)); if (arr === 'trans' && TM.scenes[i]){ stop(); P.t = Math.max(0, TM.scenes[i].start - 0.6); play(); setTimeout(() => { if (P.playing && !REC) stop(); }, 1800); } }; return se; };
     mvRow.append(mkSel(MOTIONS, 'motion', 'Movimento', '🎥'), mkSel(TRANSITIONS, 'trans', 'Entrada', '✨'));
+    if (lay() === 'kinetic'){ const ks = mkSel(KIN_OPTS, 'kin', 'Animação', '✳️'); ks.onchange = () => { sceneArrays(); while (ST.kin.length <= i) ST.kin.push(''); ST.kin[i] = ks.value === 'auto' ? '' : ks.value; save(); build(); if (TM.scenes[i]){ stop(); P.t = TM.scenes[i].start; play(); setTimeout(() => { if (P.playing && !REC) stop(); }, 2200); } }; mvRow.appendChild(ks); }
     d.append(head, ta, sel, mvRow, th);
     if (!NARR){
       const hs = document.createElement('select'); hs.setAttribute('aria-label', 'Tempo extra na cena '+(i+1));
@@ -2196,7 +2353,7 @@ function bindStyle(){
   ['color','hi','chev','btnColor','ctaL1','ctaL2'].forEach(k => { const el = $('#'+k); el.value = s[k]; el.oninput = () => { s[k] = el.value; save(); redraw(); if (k==='chev') renderGalleries(); }; });
   $('#font').value = s.font; $('#font').onchange = async e => { s.font = e.target.value; save(); try { await document.fonts.load(fontStr(40)); } catch(err){} redraw(); };
   ['kenburns','ctaOn','ctaBtn','upper','ovRound','vidSound','sfxVisual','kw'].forEach(k => { const el = $('#'+k); el.checked = s[k]; el.onchange = () => { s[k] = el.checked; save(); redraw(); }; });
-  bindSeg('#modeSeg','mode'); bindSeg('#ratioSeg','ratio'); bindSeg('#bgSeg','bg'); bindSeg('#animSeg','anim'); bindSeg('#ovSeg','ovPos');
+  bindSeg('#modeSeg','mode'); bindSeg('#ratioSeg','ratio'); if (typeof renderStyleLayout === 'function' && $('#styleLayout')) try { renderStyleLayout(); } catch(e){} bindSeg('#bgSeg','bg'); bindSeg('#animSeg','anim'); bindSeg('#ovSeg','ovPos');
 }
 bindStyle();
 function moodOf(i){ const L = lines(); return (ST.moods && MOODS[ST.moods[i]]) ? ST.moods[i] : guessMood(L[i] || '', i, L.length); }
@@ -2341,6 +2498,10 @@ function easyRender(){
     body.appendChild(bigBtn('🎵', 'Sem voz: só texto e música', 'O app cria uma trilha e deixa a legenda num ritmo calmo', async () => { if (!MUSIC) await useGenMusic(); ST.rate = 2.3; ST.audio.extraPause = Math.max(ST.audio.extraPause, 0.35); save(); redraw(); toast('Pronto: vídeo só com texto e música'); easyRender(); }));
     hint('Quer voz profissional? Me peça no chat da Claude, por exemplo: "VSL de traição com a voz da Marianne". Eu mando o projeto pronto, com a legenda no tempo exato.');
     hint('A legenda precisa ter as mesmas palavras que a voz fala.');
+  } else if (ESTEP === 2 && lay() === 'kinetic'){
+    addPill('modelo Tipografia animada');
+    hint('Neste modelo o vídeo não usa fotos: cada cena tem a frase grande e uma animação (gráfico, mensagens chegando, bola de palavras, coração…), escolhida pela frase. Pode passar para o próximo passo.');
+    body.appendChild(bigBtn('🎨', 'Trocar as cores', 'Misto, escuro, claro, azul, vinho ou roxo', () => { const c = ['misto','escuro','claro','azul','vinho','roxo']; ST.style.kinTheme = c[(c.indexOf(ST.style.kinTheme || 'misto') + 1) % c.length]; save(); redraw(); toast('Cores: ' + ST.style.kinTheme); }));
   } else if (ESTEP === 2){
     addPill(st[2]);
     body.appendChild(bigBtn('✨', 'Completar fotos automaticamente', 'Escolhe da sua galeria as fotos que combinam com cada cena', async () => { await $('#autoFill').onclick(); easyRender(); }, true));
@@ -2350,6 +2511,7 @@ function easyRender(){
     hint('Para trocar uma foto específica ou o enquadramento, use o Modo completo → Cenas.');
   } else if (ESTEP === 3){
     addPill(st[3]); addPill(ST.style.ratio === '45' ? 'Feed 4:5' : 'Reels 9:16');
+    const lh3 = document.createElement('h3'); lh3.textContent = 'Modelo do vídeo'; const lg = document.createElement('div'); lg.className = 'laygrid'; renderLayoutPicker(lg, lay(), setLayout); body.append(lh3, lg);
     if (msRead()) body.appendChild(bigBtn('⭐', 'Aplicar meu estilo padrão', 'Legenda, cores, chamada, música e efeitos do jeito que você salvou', () => $('#myStyleApply').click(), true));
     body.appendChild(bigBtn('💥', 'Efeitos e movimentos automáticos', 'Som e câmera escolhidos pelo clima de cada cena', () => { snapshot('efeitos e movimentos'); suggestSfx(); suggestMotion(); redraw(); renderScenes(); toast('Efeitos e movimentos escolhidos. Toque ▶ para ver'); }, !msRead()));
     const fm = document.createElement('div'); fm.className = 'seg'; fm.style.setProperty('--n', 2);
@@ -2471,7 +2633,7 @@ function goHome(){
 function createProject(){
   const name = $('#newName').value.trim() || ('Vídeo ' + (METAS.length + 1));
   const id = 'p' + uid();
-  const ms = msRead(); const st0 = ms && ms.auto ? msApplyTo(normST(null), ms) : normST(null);
+  const ms = msRead(); const st0 = ms && ms.auto ? msApplyTo(normST(null), ms) : normST(null); st0.style.layout = NEWLAYOUT;
   if (!lsSet(pkey(id), JSON.stringify(st0))){ toast('Não consegui criar: o navegador bloqueou o armazenamento'); return; }
   metaWrite(list => list.push({id, name, updated: Date.now()})); cloudQueue(id, 0); $('#newName').value = ''; openProject(id);
 }
@@ -2487,6 +2649,12 @@ async function gc(){
     const ks = await DB.keys(); (ks||[]).forEach(k => { if (!keep.has(k)) DB.del(k); });
   } catch(e){}
 }
+let NEWLAYOUT = 'classic'; try { NEWLAYOUT = localStorage.getItem('estudio-vsl-newlayout') || 'classic'; } catch(e){}
+const renderNewLayout = () => renderLayoutPicker($('#newLayout'), NEWLAYOUT, k => { NEWLAYOUT = k; try { localStorage.setItem('estudio-vsl-newlayout', k); } catch(e){} renderNewLayout(); });
+renderNewLayout();
+function setLayout(k){ snapshot('modelo do vídeo'); ST.style.layout = k; save(); renderStyleLayout(); redraw(); renderScenes(); easyRender(); toast('Modelo: ' + (LAYOUTS.find(x => x[0] === k) || [])[1]); }
+function renderStyleLayout(){ renderLayoutPicker($('#styleLayout'), lay(), setLayout); $('#kinThemeBox').hidden = lay() !== 'kinetic'; $('#kinTheme').value = ST.style.kinTheme || 'misto'; }
+$('#kinTheme').onchange = e => { ST.style.kinTheme = e.target.value; save(); redraw(); };
 $('#createBtn').onclick = createProject;
 $('#newName').onkeydown = e => { if (e.key === 'Enter') createProject(); };
 $('#homeBtn').onclick = goHome;
