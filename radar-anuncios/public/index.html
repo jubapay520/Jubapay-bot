@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#5b3cc4">
+  <meta name="referrer" content="no-referrer">
+  <title>Radar de Anúncios – Tarô &amp; Espiritualidade</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔮</text></svg>">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Aplica o tema antes de desenhar, para não piscar.
+    (function () {
+      var t = localStorage.getItem('tema');
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
+      document.documentElement.dataset.tema = t;
+    })();
+  </script>
+</head>
+<body>
+  <header class="topo">
+    <div class="topo-linha">
+      <h1><span aria-hidden="true">🔮</span> Radar de Anúncios <small>Tarô &amp; Espiritualidade</small></h1>
+      <button id="btn-tema" class="icone" type="button" aria-label="Alternar modo escuro" title="Modo escuro/claro">🌙</button>
+    </div>
+    <button id="status" class="status" type="button" title="Ver registro de execuções">carregando…</button>
+    <div id="aviso-token" class="aviso" hidden></div>
+  </header>
+
+  <nav class="abas" role="tablist" aria-label="Seções">
+    <button role="tab" data-aba="top" aria-selected="true">🏆 Top 10</button>
+    <button role="tab" data-aba="novos">🆕 Novos hoje</button>
+    <button role="tab" data-aba="veteranos">⏳ Veteranos</button>
+    <button role="tab" data-aba="paginas">📄 Páginas</button>
+    <button role="tab" data-aba="historico">📈 Histórico</button>
+    <button role="tab" data-aba="favoritos">⭐ Favoritos</button>
+    <button role="tab" data-aba="alertas">🚨 Alertas <span id="badge-alertas" class="contador" hidden></span></button>
+    <button role="tab" data-aba="registro">🧾 Registro</button>
+    <button role="tab" data-aba="config">⚙️ Configurações</button>
+  </nav>
+
+  <section id="filtros" class="filtros" aria-label="Filtros">
+    <label>País
+      <select id="f-pais"><option value="">Todos</option></select>
+    </label>
+    <label>Formato
+      <select id="f-formato">
+        <option value="">Todos</option>
+        <option value="VIDEO">Vídeo / VSL</option>
+        <option value="VSL">Só VSL (+60s)</option>
+        <option value="FOTO">Foto</option>
+        <option value="CARROSSEL">Carrossel</option>
+      </select>
+    </label>
+    <label>Nicho
+      <select id="f-nicho"><option value="">Todos</option></select>
+    </label>
+  </section>
+
+  <main id="conteudo" aria-live="polite"></main>
+
+  <dialog id="dlg-nota">
+    <form method="dialog">
+      <h3>⭐ Salvar nos favoritos</h3>
+      <p class="sutil">Escreva uma nota para o seu arquivo de referências (o que chamou atenção, como adaptar…).</p>
+      <textarea id="nota-texto" rows="5" maxlength="5000" placeholder="Ex.: gancho forte nos 3 primeiros segundos; testar versão com depoimento"></textarea>
+      <div class="acoes">
+        <button value="cancelar" type="submit" class="secundario">Cancelar</button>
+        <button value="salvar" type="submit" class="primario">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
