@@ -1,0 +1,22 @@
+{
+  "name": "radar-anuncios",
+  "version": "1.0.0",
+  "description": "Radar de Anúncios – Tarô & Espiritualidade: Top 10 diário de anúncios de concorrentes na Meta",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch src/server.js",
+    "coletar": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/run-now.js",
+    "demo": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/seed-demo.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "express": "^4.21.2",
+    "nodemailer": "^6.9.16"
+  }
+}
